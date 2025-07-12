@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import './css/leaderboard.css';
 
@@ -8,9 +9,15 @@ const LeaderboardPage = () => {
     fetch('/api/leaderboard')
       .then(res => res.json())
       .then(data => {
+        // console.log(data);
         setPlayers(data);
       })
   }, []);
+
+
+  // const filteredPlayers = players.filter(player => {
+  //   return departmentFilter === 'all' || player.department === departmentFilter;
+  // });
 
   const sortedPlayers = players.sort((a, b) => b.totalPoints - a.totalPoints);
 
@@ -22,16 +29,19 @@ const LeaderboardPage = () => {
       </div>
 
       <div className="leaderboard-container">
+        
+
         <div className="podium-section">
           {sortedPlayers.slice(0, 3).map((player, index) => (
             <div key={player.id} className={`podium-player rank-${index + 1}`}>
+              {/* <div className="podium-avatar">{player.avatar}</div> */}
               <div className="podium-rank">
                 {index === 0 ? '🥇' : index === 1 ? '🥈' : '🥉'}
               </div>
               <div className="podium-name">{player.name}</div>
               <div className="podium-points">{player.totalPoints} pts</div>
               <div className="podium-badges">
-                {player.badges && player.badges.map((badge, i) => (
+                {player.badges.map((badge, i) => (
                   <span key={i} className="badge">{badge}</span>
                 ))}
               </div>
@@ -47,8 +57,10 @@ const LeaderboardPage = () => {
                 <div className="rank">#{index + 1}</div>
                 
                 <div className="player-info">
+                  {/* <div className="avatar">{player.avatar}</div> */}
                   <div className="details">
                     <div className="name">{player.name}</div>
+                    {/* <div className="department">{player.department}</div> */}
                   </div>
                 </div>
                 
@@ -72,7 +84,7 @@ const LeaderboardPage = () => {
                 </div>
                 
                 <div className="badges">
-                  {player.badges && player.badges.map((badge, i) => (
+                  {player.badges.map((badge, i) => (
                     <span key={i} className="badge">{badge}</span>
                   ))}
                 </div>

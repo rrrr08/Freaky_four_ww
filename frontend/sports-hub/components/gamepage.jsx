@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import MatchCard from './matchcard.jsx';
+import Leaderboard from './leader.jsx';
 import UserStats from './userStates.jsx';
 import './css/gamepage.css';
 
@@ -20,7 +21,7 @@ const PredictionGamePage = () => {
         if (!res.ok) throw new Error("User not found");
         return res.json();
       })
-      .then(data => setCurrentUser(data)) 
+      .then(data => setCurrentUser(data)) // set full user object
       .catch(err => console.error("Error fetching user:", err));
   }, []);
 
@@ -28,7 +29,11 @@ const PredictionGamePage = () => {
   useEffect(() => {
     fetch("/api/prediction_match")
       .then(res => res.json())
-      .then(data => setMatches(data))
+      .then(data => 
+        {
+          // console.log(data);
+          setMatches(data)
+        })
       .catch(err => console.error(err));
 
     fetch("/api/leader")
@@ -107,16 +112,7 @@ const PredictionGamePage = () => {
 
         <div className="sidebar">
           {currentUser && <UserStats user={currentUser} />}
-          <div className="leaderboard">
-            <h3>Leaderboard</h3>
-            <ul>
-              {leaderboard.map(user => (
-                <li key={user.id} className={user.id === currentUser?.id ? 'highlight' : ''}>
-                  {user.name} - {user.totalPoints} pts ({user.accuracy}%)
-                </li>
-              ))}
-            </ul>
-          </div>
+          <Leaderboard users={leaderboard} currentUserId={currentUser?._id} />
         </div>
       </div>
     </div>

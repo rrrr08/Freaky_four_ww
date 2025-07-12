@@ -22,32 +22,117 @@ import ClubDetails from '../components/club-details'
 import ReviewsPage from '../components/reviews'
 const AdminDashboard = lazy(() => import('../components/admin/Dashboard'));
 
+// const router = createBrowserRouter([
+//   {
+//     path: '/',
+//     element: <Layout />, 
+//     children: [
+//       { path: '/', element: <Home /> },
+//       { path: '/aboutus', element: <AboutUs /> },
+//       { path: '/gallery', element: <Gallery /> },
+//       { path: '/sports-clubs', element: <SportsClubs /> },
+//       { path: '/calender', element: <Calender /> },
+//       { path: '/result', element: <Result /> },
+//       { path: '/register', element: <Register /> },
+//       { path: '/blog', element: <Blog /> },
+//       { path: '/leaderboard', element: <LeaderboardPage /> },
+//       { path: '/gamepage', element: <PredictionGamePage /> },
+//       { path: '/livesports', element: <LiveSports /> },
+//       { path: '/club-details/:name', element: <ClubDetails /> },
+//       { path: '/reviews', element: <ReviewsPage /> },
+//       { path: '/login', element: <Login /> },
+//       { path: '/verify-otp', element: <OTPVerification /> },
+//       { path: '/reset-password', element: <ResetPassword /> },
+//       { path: '/admin', element: <Suspense fallback={<div>Loading...</div>}><AdminDashboard /></Suspense> },
+//       { path: '*', element: <NotFound /> },
+//     ]
+//   },
+// ])
+
+
 const router = createBrowserRouter([
   {
     path: '/',
-    element: <Layout />, 
+    element: <Layout />,
     children: [
-      { path: '/', element: <Home /> },
-      { path: '/aboutus', element: <AboutUs /> },
-      { path: '/gallery', element: <Gallery /> },
-      { path: '/sports-clubs', element: <SportsClubs /> },
-      { path: '/calender', element: <Calender /> },
-      { path: '/result', element: <Result /> },
-      { path: '/register', element: <Register /> },
-      { path: '/blog', element: <Blog /> },
-      { path: '/leaderboard', element: <LeaderboardPage /> },
-      { path: '/gamepage', element: <PredictionGamePage /> },
-      { path: '/livesports', element: <LiveSports /> },
-      { path: '/club-details/:name', element: <ClubDetails /> },
-      { path: '/reviews', element: <ReviewsPage /> },
-      { path: '/login', element: <Login /> },
-      { path: '/verify-otp', element: <OTPVerification /> },
-      { path: '/reset-password', element: <ResetPassword /> },
-      { path: '/admin', element: <Suspense fallback={<div>Loading...</div>}><AdminDashboard /></Suspense> },
-      { path: '*', element: <NotFound /> },
+      {
+        path: '/',
+        element: <Home />
+      },
+      {
+        path: '/aboutus',
+        element: <AboutUs />
+      },
+      {
+        path: '/gallery',
+        element: <Gallery />
+        // loader: { get_data}
+      },
+      {
+        path: '/sports-clubs',
+        element: <SportsClubs />
+      },
+      {
+        path: '/calender',
+        element: <Calender />
+      },
+      {
+        path: '/result',
+        element: <Result />
+      },
+      {
+        path: '/register',
+        element: <Register />
+      },
+      {
+        path: '/gamepage',
+        element: <PredictionGamePage />
+      },
+      {
+        path: '/blog',
+        element: <Blog />
+      },
+      {
+        path: '/leaderboard',
+        element: <LeaderboardPage />
+      },
+      {
+        path: '/livesports',
+        element: <LiveSports />
+      },
+      {
+        path: '/club-details/:name',
+        element: <ClubDetails />
+      },
+      {
+        path: '/reviews',
+        element: <ReviewsPage />
+      },
+      {
+        path: '/login',
+        element: <Login />
+      },
+      {
+        path: '/verify-otp',
+        element: <OTPVerification />
+      },
+      {
+        path: '/reset-password',
+        element: <ResetPassword />
+      },
+      {
+        path: '/admin',
+        element: <Suspense fallback={<div>Loading...</div>}><AdminDashboard /></Suspense>
+      },
+      {
+        path: '*',
+        element: <NotFound />
+      }
     ]
   },
 ])
+
+
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
