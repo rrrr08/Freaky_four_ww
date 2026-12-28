@@ -16,6 +16,12 @@ const newsSchema=new mongoose.Schema({
         type:String,
         required:true
     },
+    /** Full article. Falls back to the description when empty. */
+    content:
+    {
+        type:String,
+        default:''
+    },
     date:
     {
         type:Date,

@@ -1,3 +1,4 @@
+require('dotenv').config();
 /**
  * Business Analytics Prediction Users Initialization Script
  * 
@@ -26,7 +27,7 @@ main()
  * @description Connects to the cloud MongoDB instance for prediction users
  */
 async function main() {
-  await mongoose.connect('mongodb+srv://rushang:rushi198@rushang.vtkbz.mongodb.net');
+  await mongoose.connect(process.env.MONGO_URI);
   console.log('🔗 Connected to MongoDB Cloud for prediction users initialization');
 }
 

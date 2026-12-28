@@ -25,7 +25,17 @@ const User = require("../models/User");                       // User model
 const Prediction_user = require("../models/prediction_user"); // Prediction user model
 
 // Create Express router instance
+const rateLimit = require("express-rate-limit");
 const router = express.Router();
+
+// Six-digit codes and passwords must not be guessable by brute force.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many attempts. Please try again in 15 minutes." }
+});
 
 // ===== AUTHENTICATION ROUTES =====
 
@@ -36,7 +46,7 @@ const router = express.Router();
  * @body    { name, email, password, mobile?, year?, department? }
  * @returns { message, email } - Success message with email for OTP verification
  */
-router.post("/register", register);
+router.post("/register", authLimiter, register);
 
 /**
  * @route   POST /api/auth/verify-otp
@@ -45,7 +55,7 @@ router.post("/register", register);
  * @body    { email, otp }
  * @returns { message, token, user } - JWT token and user information
  */
-router.post("/verify-otp", verifyOTP);
+router.post("/verify-otp", authLimiter, verifyOTP);
 
 /**
  * @route   POST /api/auth/resend-otp
@@ -54,7 +64,7 @@ router.post("/verify-otp", verifyOTP);
  * @body    { email }
  * @returns { message } - Confirmation of OTP resend
  */
-router.post("/resend-otp", resendOTP);
+router.post("/resend-otp", authLimiter, resendOTP);
 
 /**
  * @route   POST /api/auth/verify-reset-token
@@ -63,7 +73,7 @@ router.post("/resend-otp", resendOTP);
  * @body    { email, otp }
  * @returns { message } - Token verification status
  */
-router.post("/verify-reset-token", verifyResetToken);
+router.post("/verify-reset-token", authLimiter, verifyResetToken);
 
 /**
  * @route   POST /api/auth/login
@@ -72,7 +82,7 @@ router.post("/verify-reset-token", verifyResetToken);
  * @body    { email, password }
  * @returns { message, email } - OTP sent confirmation
  */
-router.post("/login", login);
+router.post("/login", authLimiter, login);
 
 /**
  * @route   POST /api/auth/forgot-password
@@ -81,7 +91,7 @@ router.post("/login", login);
  * @body    { email }
  * @returns { message } - Reset token sent confirmation
  */
-router.post("/forgot-password", forgotPassword);
+router.post("/forgot-password", authLimiter, forgotPassword);
 
 /**
  * @route   POST /api/auth/reset-password
@@ -90,7 +100,7 @@ router.post("/forgot-password", forgotPassword);
  * @body    { email, resetToken, newPassword }
  * @returns { message } - Password reset confirmation
  */
-router.post("/reset-password", resetPassword);
+router.post("/reset-password", authLimiter, resetPassword);
 
 // ===== USER PROFILE ROUTES =====
 

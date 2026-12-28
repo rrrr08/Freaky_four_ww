@@ -99,6 +99,13 @@ const prediction_userSchema = new mongoose.Schema({
   },
   
   /** @property {Array<String>} badges - Achievement badges earned (emojis) */
+  /** Quiz questions already answered; each one can score only once. */
+  answeredQuestions: {
+    type: [mongoose.Schema.Types.ObjectId],
+    default: [],
+    select: false
+  },
+
   badges: {
     type: [String],
     required: [true, 'Badges array is required'],

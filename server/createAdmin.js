@@ -1,57 +1,18 @@
+require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-const connectDB = require('./config/db');
 const User = require('./models/User');
 
-connectDB();
-
-const createAdminUser = async () => {
-  try {
-    console.log("🚀 Creating admin user...");
-
-    // Check if admin already exists
-    const existingAdmin = await User.findOne({ role: 'super_admin' });
-    if (existingAdmin) {
-      console.log("⚠️  Super admin already exists!");
-      console.log(`Email: ${existingAdmin.email}`);
-      console.log(`Role: ${existingAdmin.role}`);
-      process.exit(0);
-    }
-
-    // Admin user data
-    const adminData = {
-      name: "Super Admin",
-      email: "admin@sportshub.com",
-      password: "admin123", // This will be hashed
-      mobile: "1234567890",
-      year: "Admin",
-      department: "Administration",
-      role: "super_admin",
-      isActive: true
-    };
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(adminData.password, 10);
-
-    // Create admin user
-    const adminUser = new User({
-      ...adminData,
-      password: hashedPassword
-    });
-
-    await adminUser.save();
-
-    console.log("✅ Super admin user created successfully!");
-    console.log("📧 Email:", adminData.email);
-    console.log("🔑 Password:", adminData.password);
-    console.log("👑 Role: super_admin");
-    console.log("\n⚠️  IMPORTANT: Change the password after first login!");
-
-    process.exit(0);
-  } catch (error) {
-    console.error("❌ Error creating admin user:", error.message);
-    process.exit(1);
+// Usage: set ADMIN_EMAIL and ADMIN_PASSWORD, then run `npm run create-admin`.
+const run = async () => {
+  const { MONGO_URI, ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME = 'Admin' } = process.env;
+  if (!MONGO_URI || !ADMIN_EMAIL || !ADMIN_PASSWORD || ADMIN_PASSWORD.length < 8) {
+    throw new Error('Set MONGO_URI, ADMIN_EMAIL and ADMIN_PASSWORD (8 or more characters)');
   }
+  await mongoose.connect(MONGO_URI);
+  const email = ADMIN_EMAIL.toLowerCase().trim();
+  if (await User.exists({ email })) throw new Error('A user with this email already exists');
+  await User.create({ name: ADMIN_NAME, email, password: await bcrypt.hash(ADMIN_PASSWORD, 10), role: 'admin' });
+  console.log(`Admin created: ${email}`);
 };
-
-createAdminUser(); 
+run().catch((error) => { console.error(error.message); process.exitCode = 1; }).finally(() => mongoose.disconnect());

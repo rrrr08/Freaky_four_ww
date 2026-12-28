@@ -1,9 +1,9 @@
 const Live_Match = require('../models/live_match');
+const { settleMatch } = require('../services/predictions');
 
 // Create a new live match
 const createLiveMatch = async (req, res) => {
   try {
-    console.log('Received request to create live match:', req.body);
     
     const { id, sport, team1, team2, team1_score, team2_score, status, time, venue, url } = req.body;
     
@@ -27,10 +27,8 @@ const createLiveMatch = async (req, res) => {
       }
     });
 
-    console.log('Created new live match object:', newLiveMatch);
     
     const savedLiveMatch = await newLiveMatch.save();
-    console.log('Saved live match:', savedLiveMatch);
     
     res.status(201).json({ message: 'Live match created successfully', match: savedLiveMatch });
   } catch (error) {
@@ -55,6 +53,7 @@ const updateLiveMatch = async (req, res) => {
       return res.status(404).json({ message: 'Live match not found' });
     }
 
+    await settleMatch(updatedLiveMatch);
     res.json({ message: 'Live match updated successfully', match: updatedLiveMatch });
   } catch (error) {
     res.status(500).json({ message: 'Error updating live match', error: error.message });

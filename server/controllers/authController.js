@@ -18,6 +18,7 @@
 // Dependencies
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");           // Password hashing
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");         // JWT token generation
 const transporter = require("../config/mailer"); // Email service
 
@@ -140,6 +141,23 @@ async function sendOTPEmail(email, otp, subject = "Verify your email", type = "v
   }
 }
 
+const isText = (value) => typeof value === "string" && value.trim() !== "";
+
+// OTP fields are `select: false`, so queries must ask for them explicitly.
+// A missing stored code, submitted code or expiry never counts as a match.
+const isValidCode = (stored, submitted, expires) =>
+  isText(stored) && isText(submitted) && stored === submitted.trim() &&
+  Boolean(expires) && new Date(expires).getTime() > Date.now();
+
+// Rejects missing fields and non-string values (e.g. query objects) up front.
+const requireText = (...fields) => (handler) => (req, res) => {
+  const missing = fields.filter((field) => !isText(req.body?.[field]));
+  if (missing.length) {
+    return res.status(400).json({ message: `Missing or invalid: ${missing.join(", ")}` });
+  }
+  return handler(req, res);
+};
+
 /**
  * User Registration
  * 
@@ -156,7 +174,7 @@ async function sendOTPEmail(email, otp, subject = "Verify your email", type = "v
  * @param {string} [req.body.department] - Department or specialization
  * @returns {Object} Success message with email for OTP verification
  */
-exports.register = async (req, res) => {
+exports.register = requireText("name", "email", "password")(async (req, res) => {
   try {
     const { name, email, password, mobile, year, department } = req.body;
     
@@ -178,7 +196,7 @@ exports.register = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     
     // Generate OTP - exactly 6 digits
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const otpExpires = Date.now() + 10 * 60 * 1000; // 10 minutes
 
     // Create new user (no email verification required)
@@ -205,10 +223,10 @@ exports.register = async (req, res) => {
     console.error('Registration error:', err);
     res.status(500).json({ message: "Server error during registration" });
   }
-};
+});
 
 // Resend Login OTP
-exports.resendOTP = async (req, res) => {
+exports.resendOTP = requireText("email")(async (req, res) => {
   try {
     const { email } = req.body;
     const user = await User.findOne({ email });
@@ -218,7 +236,7 @@ exports.resendOTP = async (req, res) => {
     }
 
     // Generate new OTP - exactly 6 digits
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const otpExpires = Date.now() + 10 * 60 * 1000; // 10 minutes
 
     // Update user with new OTP
@@ -234,20 +252,24 @@ exports.resendOTP = async (req, res) => {
     console.error('Resend OTP error:', err);
     res.status(500).json({ message: "Server error during resend OTP" });
   }
-};
+});
 
 // Verify OTP and complete login
-exports.verifyOTP = async (req, res) => {
+exports.verifyOTP = requireText("email", "otp")(async (req, res) => {
   try {
     const { email, otp } = req.body;
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select("+otp +otpExpires");
 
     if (!user) {
       return res.status(400).json({ message: "Invalid email address" });
     }
     
-    if (user.otp !== otp || user.otpExpires < Date.now()) {
+    if (!isValidCode(user.otp, otp, user.otpExpires)) {
       return res.status(400).json({ message: "Invalid or expired OTP" });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({ message: "This account has been deactivated" });
     }
 
     // Clear OTP after successful verification
@@ -280,19 +302,19 @@ exports.verifyOTP = async (req, res) => {
     console.error('OTP verification error:', err);
     res.status(500).json({ message: "Server error during OTP verification" });
   }
-};
+});
 
 // Verify Reset Token
-exports.verifyResetToken = async (req, res) => {
+exports.verifyResetToken = requireText("email", "otp")(async (req, res) => {
   try {
     const { email, otp } = req.body;
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select("+resetToken +resetExpires");
 
     if (!user) {
       return res.status(400).json({ message: "Invalid email address" });
     }
     
-    if (user.resetToken !== otp || user.resetExpires < Date.now()) {
+    if (!isValidCode(user.resetToken, otp, user.resetExpires)) {
       return res.status(400).json({ message: "Invalid or expired reset token" });
     }
 
@@ -301,10 +323,10 @@ exports.verifyResetToken = async (req, res) => {
     console.error('Reset token verification error:', err);
     res.status(500).json({ message: "Server error during reset token verification" });
   }
-};
+});
 
 // Login - First step: validate credentials and send OTP
-exports.login = async (req, res) => {
+exports.login = requireText("email", "password")(async (req, res) => {
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ email });
@@ -319,7 +341,7 @@ exports.login = async (req, res) => {
     }
 
     // Generate OTP - exactly 6 digits
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const otpExpires = Date.now() + 10 * 60 * 1000; // 10 minutes
 
     // Update user with new OTP
@@ -338,10 +360,10 @@ exports.login = async (req, res) => {
     console.error('Login error:', err);
     res.status(500).json({ message: "Server error during login" });
   }
-};
+});
 
 // Forgot Password
-exports.forgotPassword = async (req, res) => {
+exports.forgotPassword = requireText("email")(async (req, res) => {
   try {
     const { email } = req.body;
     const user = await User.findOne({ email });
@@ -351,7 +373,7 @@ exports.forgotPassword = async (req, res) => {
     }
 
     // Generate reset token - exactly 6 digits
-    const resetToken = Math.floor(100000 + Math.random() * 900000).toString();
+    const resetToken = crypto.randomInt(100000, 1000000).toString();
     user.resetToken = resetToken;
     user.resetExpires = Date.now() + 10 * 60 * 1000; // 10 minutes
     await user.save();
@@ -364,19 +386,19 @@ exports.forgotPassword = async (req, res) => {
     console.error('Forgot password error:', err);
     res.status(500).json({ message: "Server error during password reset request" });
   }
-};
+});
 
 // Reset Password
-exports.resetPassword = async (req, res) => {
+exports.resetPassword = requireText("email", "resetToken", "newPassword")(async (req, res) => {
   try {
     const { email, resetToken, newPassword } = req.body;
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select("+resetToken +resetExpires");
     
     if (!user) {
       return res.status(400).json({ message: "Invalid email address" });
     }
     
-    if (user.resetToken !== resetToken || user.resetExpires < Date.now()) {
+    if (!isValidCode(user.resetToken, resetToken, user.resetExpires)) {
       return res.status(400).json({ message: "Invalid or expired reset token" });
     }
 
@@ -391,4 +413,4 @@ exports.resetPassword = async (req, res) => {
     console.error('Reset password error:', err);
     res.status(500).json({ message: "Server error during password reset" });
   }
-};
+});

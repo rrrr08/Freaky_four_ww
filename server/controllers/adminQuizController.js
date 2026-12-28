@@ -17,7 +17,7 @@ const createQuizQuestion = async (req, res) => {
     res.status(201).json({ message: 'Quiz question created successfully', newQuestion });
   } catch (error) {
     console.error('Error creating quiz question:', error);
-    res.status(500).json({ message: 'Server error' });
+    res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: error.name === 'ValidationError' ? error.message : 'Server error' });
   }
 };
 
@@ -33,7 +33,7 @@ const updateQuizQuestion = async (req, res) => {
       correctAnswer,
       category,
       difficulty
-    }, { new: true });
+    }, { new: true, runValidators: true });
 
     if (!updatedQuestion) {
       return res.status(404).json({ message: 'Quiz question not found' });
@@ -42,7 +42,7 @@ const updateQuizQuestion = async (req, res) => {
     res.json({ message: 'Quiz question updated successfully', updatedQuestion });
   } catch (error) {
     console.error('Error updating quiz question:', error);
-    res.status(500).json({ message: 'Server error' });
+    res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: error.name === 'ValidationError' ? error.message : 'Server error' });
   }
 };
 

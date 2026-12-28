@@ -1,6 +1,6 @@
 const Club = require('../models/club');
 const Match = require('../models/match');
-const Old_match = require('../models/old_match');
+const New_match = require('../models/new_match');
 const Review = require('../models/review');
 const Gallery = require('../models/gallery');
 const User = require('../models/User');
@@ -57,6 +57,9 @@ const deleteClub = async (req, res) => {
       return res.status(404).json({ message: 'Club not found' });
     }
 
+    // Free the members so they can join another club
+    await User.updateMany({ club: id, role: 'club_leader' }, { role: 'user' });
+    await User.updateMany({ club: id }, { club: null });
     res.json({ message: 'Club deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Error deleting club', error: error.message });
@@ -160,7 +163,9 @@ const createUpcomingMatch = async (req, res) => {
   try {
     const { team1, team2, date, venue, time, category } = req.body;
     
-    const newUpcomingMatch = new Old_match({
+    const latest = await New_match.findOne().sort({ id: -1 }).select('id');
+    const newUpcomingMatch = new New_match({
+      id: (latest?.id || 0) + 1,
       team1,
       team2,
       date,
@@ -181,7 +186,7 @@ const updateUpcomingMatch = async (req, res) => {
     const { id } = req.params;
     const updateData = req.body;
 
-    const updatedUpcomingMatch = await Old_match.findByIdAndUpdate(
+    const updatedUpcomingMatch = await New_match.findByIdAndUpdate(
       id,
       updateData,
       { new: true, runValidators: true }
@@ -200,7 +205,7 @@ const updateUpcomingMatch = async (req, res) => {
 const deleteUpcomingMatch = async (req, res) => {
   try {
     const { id } = req.params;
-    const deletedUpcomingMatch = await Old_match.findByIdAndDelete(id);
+    const deletedUpcomingMatch = await New_match.findByIdAndDelete(id);
 
     if (!deletedUpcomingMatch) {
       return res.status(404).json({ message: 'Upcoming match not found' });
@@ -393,7 +398,7 @@ const getDashboardStats = async (req, res) => {
     const totalUsers = await User.countDocuments();
     const totalClubs = await Club.countDocuments();
     const totalMatches = await Match.countDocuments();
-    const totalUpcomingMatches = await Old_match.countDocuments();
+    const totalUpcomingMatches = await New_match.countDocuments();
     const totalReviews = await Review.countDocuments();
     const totalGalleryItems = await Gallery.countDocuments();
 
@@ -432,11 +437,17 @@ const assignClubLeader = async (req, res) => {
     if (!user || !club) {
       return res.status(404).json({ message: 'User or Club not found' });
     }
-    // Remove previous leader if exists
-    if (club.leader && String(club.leader) !== String(userId)) {
-      await User.findByIdAndUpdate(club.leader, { role: 'user', club: null });
+    // The previous leader stays in the club as a member
+    if (club.leader && String(club.leader) !== String(user._id)) {
+      await User.findByIdAndUpdate(club.leader, { role: 'user' });
     }
-    // Assign new leader
+    if (String(user.club) !== String(club._id)) {
+      if (user.club) {
+        await Club.updateOne({ _id: user.club, leader: user._id }, { leader: null });
+        await Club.updateOne({ _id: user.club, players: { $gt: 0 } }, { $inc: { players: -1 } });
+      }
+      club.players += 1;
+    }
     user.role = 'club_leader';
     user.club = club._id;
     await user.save();
@@ -456,8 +467,8 @@ const removeClubLeader = async (req, res) => {
     if (!club || !club.leader) {
       return res.status(404).json({ message: 'Club or club leader not found' });
     }
-    // Update user
-    await User.findByIdAndUpdate(club.leader, { role: 'user', club: null });
+    // They stay in the club as a member
+    await User.findByIdAndUpdate(club.leader, { role: 'user' });
     // Update club
     club.leader = null;
     await club.save();
@@ -544,6 +555,13 @@ const updateUser = async (req, res) => {
     if (club !== undefined) updateData.club = club || null;
     if (isActive !== undefined) updateData.isActive = isActive;
 
+    if (id === String(req.user._id) && ((role && role !== 'admin') || isActive === false)) {
+      return res.status(400).json({ message: 'You cannot remove your own admin access' });
+    }
+    if (role && role !== 'club_leader') {
+      await Club.updateMany({ leader: id }, { leader: null });
+    }
+
     const updatedUser = await User.findByIdAndUpdate(
       id,
       updateData,
@@ -565,6 +583,9 @@ const deleteUser = async (req, res) => {
   try {
     const { id } = req.params;
 
+    if (id === String(req.user._id)) {
+      return res.status(400).json({ message: 'You cannot delete your own account' });
+    }
     // Check if user exists
     const user = await User.findById(id);
     if (!user) {
@@ -640,7 +661,7 @@ const getAnalytics = async (req, res) => {
     // Get match stats
     const totalMatches = await Match.countDocuments();
     const completedMatches = await Match.countDocuments({ date: { $lt: now } });
-    const upcomingMatches = await Old_match.countDocuments();
+    const upcomingMatches = await New_match.countDocuments();
     
     // Get activity stats
     const recentRegistrations = await User.find()
@@ -659,13 +680,13 @@ const getAnalytics = async (req, res) => {
     res.json({
       userStats: {
         totalUsers,
-        activeUsers: Math.floor(totalUsers * 0.8), // Estimate
+        activeUsers: await User.countDocuments({ isActive: true }),
         newUsersThisMonth,
         userGrowth: totalUsers > 0 ? (newUsersThisMonth / totalUsers) * 100 : 0
       },
       clubStats: {
         totalClubs,
-        activeClubs: Math.floor(totalClubs * 0.9), // Estimate
+        activeClubs: await Club.countDocuments({ players: { $gt: 0 } }),
         popularClubs
       },
       matchStats: {
@@ -698,6 +719,9 @@ const removePlayerFromClub = async (req, res) => {
       });
     }
     // Find the club
+    if (req.user.role === 'club_leader' && String(user.club) !== String(req.user.club)) {
+      return res.status(403).json({ message: 'This player is not in your club' });
+    }
     const club = await Club.findById(user.club);
     // Remove the user from the club
     user.club = null;
@@ -722,12 +746,9 @@ const removePlayerFromClub = async (req, res) => {
 // List players in a club
 const listClubPlayers = async (req, res) => {
   try {
-    const { clubId } = req.params;
+    const clubId = req.user.role === 'club_leader' ? req.user.club : req.params.clubId;
     // Find all users assigned to this club
-    const players = await User.find({ 
-      club: clubId,
-      role: 'user' // Only get regular users, not club leaders
-    }).select('-password -otp -otpExpires -resetToken -resetExpires');
+    const players = await User.find({ club: clubId }).select('-password -otp -otpExpires -resetToken -resetExpires');
     res.json({ players });
   } catch (error) {
     res.status(500).json({ 
@@ -737,7 +758,30 @@ const listClubPlayers = async (req, res) => {
   }
 };
 
+const addNewPlayer = async (req, res) => {
+  try {
+    const { playerData = {}, clubId } = req.body;
+    const club = await Club.findById(req.user.role === 'club_leader' ? req.user.club : clubId);
+    if (!club) return res.status(404).json({ message: 'Club not found' });
+    if (!playerData.name || !playerData.email) {
+      return res.status(400).json({ message: 'Name and email are required' });
+    }
+    if (await User.exists({ email: String(playerData.email).toLowerCase() })) {
+      return res.status(400).json({ message: 'A user with this email already exists' });
+    }
+    // No usable password: the player sets one with "Forgot password".
+    const password = await bcrypt.hash(require('crypto').randomBytes(32).toString('hex'), 10);
+    const { name, email, mobile, year, department } = playerData;
+    const user = await User.create({ name, email, mobile, year, department, password, club: club._id });
+    await Club.updateOne({ _id: club._id }, { $inc: { players: 1 } });
+    res.status(201).json({ message: 'Player added. They can sign in after using "Forgot password".', user });
+  } catch (error) {
+    res.status(500).json({ message: 'Error adding player', error: error.message });
+  }
+};
+
 module.exports = {
+  addNewPlayer,
   // Club Management
   createClub,
   updateClub,
@@ -784,7 +828,8 @@ module.exports = {
   // Player Management
   addPlayerToClub: async (req, res) => {
     try {
-      const { userId, clubId, playerData } = req.body;
+      const { userId, playerData } = req.body;
+      const clubId = req.user.role === 'club_leader' ? req.user.club : req.body.clubId;
       
       // Find the user and club
       const user = await User.findById(userId);
@@ -795,6 +840,9 @@ module.exports = {
       }
       
       // Update the user's club
+      if (user.club) {
+        return res.status(409).json({ message: 'This user is already in a club' });
+      }
       user.club = club._id;
       await user.save();
       

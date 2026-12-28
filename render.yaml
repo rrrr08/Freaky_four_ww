@@ -1,18 +1,25 @@
 services:
   - type: web
-    name: freaky-four-backend
-    env: node
+    name: freaky-four
+    runtime: node
     region: oregon
     plan: free
-    buildCommand: cd server && npm install
-    startCommand: cd server && npm start
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 10000
-    # Add your environment variables in Render dashboard:
-    # - MONGO_URI (your MongoDB connection string)
-    # - JWT_SECRET (your JWT secret key)
-    # - Any other environment variables your app needs
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        value: https://freaky-four-ww.vercel.app
+      # Set these in the Render dashboard
+      - { key: MONGO_URI, sync: false }
+      - { key: EMAIL_SERVICE, value: brevo }
+      - { key: EMAIL_FROM, sync: false }
+      - { key: EMAIL_USER, sync: false }
+      - { key: EMAIL_PASS, sync: false }
+      - { key: STRIPE_SECRET_KEY, sync: false }
+      - { key: GOOGLE_API_KEY, sync: false }

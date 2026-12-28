@@ -1,0 +1,26 @@
+.admin { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+.admin-side { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1.25rem; padding: 1.25rem .9rem; background: var(--ink); color: #fff; }
+.admin-side nav { display: grid; gap: .1rem; }
+.admin-side nav a { padding: .55rem .75rem; border-radius: var(--radius); text-decoration: none; color: #c6ccd8; font-weight: 500; }
+.admin-side nav a:hover { background: #ffffff17; color: #fff; }
+.admin-side nav a[aria-current] { background: #fff; color: var(--ink); font-weight: 600; }
+.admin-side .link { color: #fff; }
+.admin-user { margin-top: auto; padding-inline: .75rem; display: grid; justify-items: start; }
+.admin-main { padding: clamp(1.25rem, 3vw, 2.25rem); }
+.admin-main h1 { font-size: 2rem; } .admin-main h2 { font-size: 1.5rem; }
+.search { width: 210px !important; }
+.admin-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.admin-row > div:first-child { min-width: 0; overflow-wrap: anywhere; } .admin-row > .row { flex-shrink: 0; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; } .form-grid .full, .form-grid .events { grid-column: 1 / -1; }
+.hint { font-size: .92rem; margin-top: .3rem; }
+.check { display: flex; align-items: center; gap: .6rem; min-height: 46px; font-weight: 500; } .check input { width: 20px; height: 20px; accent-color: var(--ink); }
+.events { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; display: grid; gap: .6rem; } .events legend { font-weight: 500; }
+.event-row { display: grid; grid-template-columns: 70px 1fr 1.2fr 1.2fr 1.6fr auto; gap: .5rem; }
+.figures { display: flex; flex-wrap: wrap; gap: 1rem 3rem; }
+.club-bar { display: flex; flex-wrap: wrap; justify-content: space-between; } .club-bar i { width: 100%; height: 6px; border-radius: 3px; background: linear-gradient(var(--ink) 0 0) 0 / var(--share) 100% no-repeat #d8dce3; }
+@media (max-width: 800px) {
+  .admin { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .admin-side { position: static; height: auto; gap: .75rem; } .admin-side nav { display: flex; overflow-x: auto; } .admin-side nav a { white-space: nowrap; }
+  .admin-user { margin: 0; display: flex; justify-content: space-between; }
+  .form-grid, .event-row { grid-template-columns: 1fr; } .admin-row { align-items: flex-start; }
+}

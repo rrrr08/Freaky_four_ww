@@ -1,3 +1,4 @@
+import { getApiUrl } from '../src/config/api';
 
 import React, { useState, useEffect } from 'react';
 import useDatabaseChangeDetection from '../hooks/useDatabaseChangeDetection';
@@ -9,7 +10,7 @@ const MatchViewer = ({ match, onClose }) => {
   // Function for real-time data fetching
   const fetchMatchData = async () => {
     try {
-      const response = await fetch(`/api/match/${match.id}`);
+      const response = await fetch(getApiUrl(`/api/match/${match.id}`));
       const data = await response.json();
       setEvents(data.events || []);
       setStats(data.stats || {});

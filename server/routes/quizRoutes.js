@@ -1,8 +1,9 @@
 const express = require('express');
-const router = express.Router();
-const quizController = require('../controllers/quizController');
+const { getRandomQuestion, submitAnswer } = require('../controllers/quizController');
+const { authenticateToken } = require('../middlewares/adminMiddleware');
 
-router.get('/random-question', quizController.getRandomQuestion);
-router.post('/answer', quizController.submitAnswer);
+const router = express.Router();
+router.get('/random-question', authenticateToken, getRandomQuestion);
+router.post('/answer', authenticateToken, submitAnswer);
 
 module.exports = router;

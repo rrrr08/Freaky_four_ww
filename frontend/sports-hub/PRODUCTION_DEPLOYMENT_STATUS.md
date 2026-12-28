@@ -96,7 +96,7 @@ Ensure these are set on your hosting platform:
 VITE_APP_API_URL=https://freaky-four.onrender.com
 VITE_API_URL=https://freaky-four.onrender.com/api
 VITE_SERVER_URL=https://freaky-four.onrender.com
-VITE_GOOGLE_API_KEY=AIzaSyCzdYKnb6ivTyvb7b5bqUT7X3p5PUNjp70
+VITE_GOOGLE_API_KEY=REMOVED
 VITE_STRIPE_PUBLISHABLE_KEY=pk_test_51RlXxaEF9zgTF9mRW3INOvLqxwJCxX5jRQEc5GSv3IYnpS7Ewg9OhMAjR6SwOpQ0V76OrM1nQ20k2kiublFyVE1A00ihn2qr7i
 VITE_NODE_ENV=production
 ```

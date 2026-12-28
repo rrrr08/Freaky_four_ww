@@ -31,11 +31,11 @@ const reviewSchema = new mongoose.Schema({
   /** @property {String} image - URL to professional headshot or company logo */
   image: {
     type: String,
-    required: [true, 'Profile image URL is required'],
+    default: '',
     validate: {
       validator: function(v) {
         // Basic URL validation
-        return /^https?:\/\/.+/.test(v);
+        return !v || /^https?:\/\/.+/.test(v);
       },
       message: 'Please provide a valid image URL'
     }
