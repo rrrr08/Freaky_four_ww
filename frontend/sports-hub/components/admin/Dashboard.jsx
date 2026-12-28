@@ -7,7 +7,7 @@ import ResourceManager from './ResourceManager';
 import { resources } from './resources';
 import './admin.css';
 
-const adminTabs = [['overview', 'Overview'], ['live', 'Live matches'], ['fixtures', 'Fixtures'], ['matches', 'Results'], ['clubs', 'Clubs'], ['players', 'Players'], ['users', 'Users'], ['turfs', 'Turfs'], ['news', 'News'], ['gallery', 'Gallery'], ['quiz', 'Quiz'], ['reviews', 'Reviews']];
+const adminTabs = [['overview', 'Overview'], ['live', 'Live matches'], ['fixtures', 'Fixtures'], ['matches', 'Results'], ['clubs', 'Clubs'], ['players', 'Players'], ['users', 'Users'], ['turfs', 'Turfs'], ['bookings', 'Bookings'], ['messages', 'Messages'], ['news', 'News'], ['gallery', 'Gallery'], ['quiz', 'Quiz'], ['reviews', 'Reviews']];
 const leaderTabs = [['players', 'Players'], ['fixtures', 'Fixtures']];
 
 function LeaderFixtures() {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import useApi from '../../hooks/useApi';
 import { apiRequest } from '../../src/config/api';
-import { Dialog, Field, Load } from '../ui';
+import { Confirm, Dialog, Field, Load } from '../ui';
 
 const get = (doc, path) => path.split('.').reduce((value, key) => value?.[key], doc);
 const set = (doc, path, value) => {
@@ -85,14 +85,9 @@ function Editor({ resource, path, item, rows, isAdmin, onClose, onSaved }) {
   );
 }
 
-export function Confirm({ title, children, action, onConfirm, onClose }) {
-  const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); } };
-  return <Dialog label={title} onClose={onClose}><div className="dialog-body stack"><h2>{title}</h2><p>{children}</p><div className="row"><button className="btn danger" disabled={busy} onClick={run}>{action}</button><button className="btn ghost" onClick={onClose}>Cancel</button></div></div></Dialog>;
-}
-
 export default function ResourceManager({ resource, isAdmin, filter }) {
   const path = isAdmin ? resource.path : resource.leaderPath;
+  const removeWord = resource.removeWord || 'Delete';
   const list = useApi(resource.list || resource.path);
   const [editing, setEditing] = useState(undefined); // undefined: closed, null: new
   const [removing, setRemoving] = useState(null);
@@ -103,7 +98,7 @@ export default function ResourceManager({ resource, isAdmin, filter }) {
   const remove = async () => {
     try {
       await apiRequest(`${path}/${removing[resource.key || '_id']}`, { method: 'DELETE' });
-      toast.success('Deleted');
+      toast.success(resource.removed || 'Deleted');
       list.reload();
     } catch (error) { toast.error(error.message); }
     setRemoving(null);
@@ -116,10 +111,10 @@ export default function ResourceManager({ resource, isAdmin, filter }) {
       <Load from={list}>{() => shown.length ? <ul className="panel list">{shown.map((r) => {
         const [title, detail] = resource.row(r);
         return <li key={r._id} className="admin-row"><div><strong>{title}</strong><p className="muted">{detail}</p></div><div className="row">
-          {!resource.readOnly && <button className="link" aria-label={`Edit ${title}`} onClick={() => setEditing(r)}>Edit</button>}<button className="link danger" aria-label={`Delete ${title}`} onClick={() => setRemoving(r)}>Delete</button></div></li>;
+          {!resource.readOnly && <button className="link" aria-label={`Edit ${title}`} onClick={() => setEditing(r)}>Edit</button>}{(resource.canRemove?.(r) ?? true) && <button className="link danger" aria-label={`${removeWord} ${title}`} onClick={() => setRemoving(r)}>{removeWord}</button>}</div></li>;
       })}</ul> : <p className="state">{search ? 'Nothing matches your search.' : 'Nothing here yet.'}</p>}</Load>
       {editing !== undefined && <Editor resource={resource} path={path} item={editing} rows={rows} isAdmin={isAdmin} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); list.reload(); }} />}
-      {removing && <Confirm title={`Delete this ${resource.one}?`} action="Delete" onConfirm={remove} onClose={() => setRemoving(null)}>“{resource.row(removing)[0]}” will be permanently deleted.</Confirm>}
+      {removing && <Confirm title={`${removeWord} this ${resource.one}?`} action={`${removeWord} ${resource.one}`} keep="Go back" onConfirm={remove} onClose={() => setRemoving(null)}>{resource.removeText?.(removing) || `“${resource.row(removing)[0]}” will be permanently deleted.`}</Confirm>}
     </section>
   );
 }

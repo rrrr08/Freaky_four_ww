@@ -1,6 +1,7 @@
 const express = require('express');
 const axios = require('axios');
 const rateLimit = require('express-rate-limit');
+const coachTip = require('../services/coachTips');
 
 const router = express.Router();
 const limiter = rateLimit({
@@ -18,9 +19,9 @@ router.post('/', limiter, async (req, res) => {
   const valid = Array.isArray(messages) && messages.length > 0 && messages.every((m) =>
     m && ['user', 'bot'].includes(m.from) && typeof m.text === 'string' && m.text.trim() && m.text.length <= 4000);
   if (!valid) return res.status(400).json({ message: 'Please enter a message' });
-  if (!process.env.GOOGLE_API_KEY) {
-    return res.status(503).json({ message: 'The sports bot is not available right now.' });
-  }
+  // `prepared` tells the page this is a stock answer, not the AI.
+  const prepared = () => res.json({ reply: coachTip(messages.at(-1).text), prepared: true });
+  if (!process.env.GOOGLE_API_KEY) return prepared();
   try {
     const recent = messages.slice(-12);
     while (recent.length && recent[0].from !== 'user') recent.shift();
@@ -34,11 +35,11 @@ router.post('/', limiter, async (req, res) => {
       { headers: { 'x-goog-api-key': process.env.GOOGLE_API_KEY }, timeout: 30000 }
     );
     const reply = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
-    if (!reply) return res.status(502).json({ message: 'The sports bot had no answer. Try rephrasing.' });
+    if (!reply) return prepared();
     res.json({ reply });
   } catch (error) {
     console.error('Chat error:', error.response?.status || error.code || error.message);
-    res.status(502).json({ message: 'The sports bot could not reply. Please try again.' });
+    prepared();
   }
 });
 

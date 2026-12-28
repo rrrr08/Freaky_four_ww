@@ -1,4 +1,4 @@
-import { formatDate } from '../../src/format';
+import { formatDate, rupees } from '../../src/format';
 
 const text = (name, label, extra) => ({ name, label, required: true, ...extra });
 const optional = (name, label, extra) => ({ name, label, ...extra });
@@ -56,7 +56,7 @@ export const resources = {
   },
   news: {
     title: 'News', one: 'story', path: '/api/admin/news', list: '/api/news',
-    fields: [text('title', 'Title'), text('category', 'Category'), text('description', 'Story', { type: 'textarea' }), image()],
+    fields: [text('title', 'Title'), text('category', 'Category'), text('description', 'Summary', { type: 'textarea' }), optional('content', 'Full story', { type: 'textarea', hint: 'Leave an empty line between paragraphs.' }), image()],
     row: (n) => [n.title, `${n.category}, ${formatDate(n.date)}`]
   },
   gallery: {
@@ -75,5 +75,15 @@ export const resources = {
   reviews: {
     title: 'Reviews', one: 'review', path: '/api/admin/reviews', list: '/api/review', readOnly: true, fields: [],
     row: (r) => [r.review, `${r.name}, ${r.position}`]
+  },
+  bookings: {
+    title: 'Bookings', one: 'booking', path: '/api/admin/bookings', readOnly: true, fields: [],
+    removeWord: 'Cancel', removed: 'Booking cancelled', canRemove: (b) => b.active,
+    removeText: (b) => `${b.turfName} on ${formatDate(b.date)} at ${b.slot} will be free to book again.${b.paid ? ' This booking was paid online, so you also need to refund it in Stripe.' : ''}`,
+    row: (b) => [`${b.turfName}, ${formatDate(b.date)} at ${b.slot}`, [b.user ? `${b.user.name}, ${b.user.mobile || b.user.email}` : 'Deleted user', rupees(b.price), b.status === 'confirmed' ? (b.paid ? 'paid online' : 'pay at the ground') : b.status === 'pending' ? 'awaiting payment' : 'cancelled'].join(', ')]
+  },
+  messages: {
+    title: 'Messages', one: 'message', path: '/api/admin/messages', readOnly: true, fields: [],
+    row: (m) => [m.message, `${m.name}, ${m.email}, ${formatDate(m.createdAt)}`]
   }
 };

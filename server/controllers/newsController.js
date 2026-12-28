@@ -3,12 +3,13 @@ const News = require('../models/news');
 // Create a new news item
 const createNews = async (req, res) => {
   try {
-    const { title, image, description, category, date } = req.body;
+    const { title, image, description, content, category, date } = req.body;
     
     const newNews = new News({
       title,
       image,
       description,
+      content,
       category,
       date: date || new Date()
     });

@@ -2,8 +2,10 @@ import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { post } from '../src/config/api';
 import { AuthShell, Field } from './ui';
+import useTitle from '../hooks/useTitle';
 
 export default function Register() {
+  useTitle('Create an account');
   const { register, handleSubmit, setError, getValues, formState: { errors, isSubmitting } } = useForm();
   const navigate = useNavigate();
   const { state } = useLocation();

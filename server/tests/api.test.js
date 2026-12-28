@@ -9,12 +9,14 @@ const uri = process.env.TEST_MONGO_URI;
 if (!uri || !/test/i.test(uri)) throw new Error('Set TEST_MONGO_URI to a database whose name contains "test"');
 const PORT = process.env.TEST_PORT || '5098';
 const base = `http://127.0.0.1:${PORT}`;
+const paid = `http://127.0.0.1:${Number(PORT) + 1}`;
+const dayAhead = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const cwd = path.join(__dirname, '..');
 const env = { ...process.env, PORT, MONGO_URI: uri, JWT_SECRET: 'test-secret', NODE_ENV: 'test', EMAIL_USER: '', EMAIL_PASS: '', STRIPE_SECRET_KEY: '', GOOGLE_API_KEY: '', ADMIN_EMAIL: 'admin@example.com', ADMIN_PASSWORD: 'admin-pass-1' };
-let server, db; const tokens = {};
+let server, paidServer, db; const tokens = {};
 
-const call = async (method, url, body, token) => {
-  const res = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
+const call = async (method, url, body, token, host = base) => {
+  const res = await fetch(host + url, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 const run = (file) => new Promise((resolve, reject) => spawn(process.execPath, [file], { cwd, env, stdio: 'inherit' }).on('exit', (code) => code ? reject(new Error(`${file} exited ${code}`)) : resolve()));
@@ -30,11 +32,15 @@ const signIn = async (email, password) => {
 before(async () => {
   await mongoose.connect(uri); db = mongoose.connection.db; await db.dropDatabase();
   await run('seed.js'); await run('createAdmin.js');
-  server = spawn(process.execPath, ['server.js'], { cwd, env, stdio: ['ignore', 'ignore', 'inherit'] });
-  for (let i = 0; i < 100; i++) { try { if ((await fetch(`${base}/api/health`)).ok) return; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 100)); }
-  throw new Error('server did not start');
+  const start = async (url, extra, args = []) => {
+    const child = spawn(process.execPath, [...args, 'server.js'], { cwd, env: { ...env, ...extra }, stdio: ['ignore', 'ignore', 'inherit'] });
+    for (let i = 0; i < 100; i++) { try { if ((await fetch(`${url}/api/health`)).ok) return child; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 100)); }
+    throw new Error('server did not start');
+  };
+  server = await start(base, {});
+  paidServer = await start(paid, { PORT: String(Number(PORT) + 1), STRIPE_SECRET_KEY: 'fake' }, ['-r', './tests/fakeStripe.js']);
 });
-after(async () => { server?.kill(); await db?.dropDatabase(); await mongoose.disconnect(); });
+after(async () => { server?.kill(); paidServer?.kill(); await db?.dropDatabase(); await mongoose.disconnect(); });
 
 test('public pages have data', async () => {
   for (const url of ['clubs', 'result', 'recent_matches', 'upcoming_matches', 'events', 'news', 'funfacts', 'gallery', 'turfs', 'live_matches', 'game/live-matches', 'result?sport=Football&time=This%20Season', 'upcoming_matches/football']) {
@@ -101,19 +107,96 @@ test('quiz hides the answer and scores each question once', async () => {
   assert.equal((await call('POST', '/api/quiz/answer', answer, tokens.student)).status, 409);
 });
 
-test('reviews, gallery likes, chat and booking', async () => {
+test('reviews, gallery likes and coach', async () => {
   assert.equal((await call('POST', '/api/review', { review: 'Great courts and people.' })).status, 401);
   assert.equal((await call('POST', '/api/review', { review: 'Great courts and people.' }, tokens.student)).status, 201);
   const [photo] = (await call('GET', '/api/gallery')).body;
   assert.equal((await call('POST', `/api/gallery/${photo._id}/like`)).body.likes, 1);
   assert.equal((await call('POST', `/api/gallery/${photo._id}/unlike`)).body.likes, 0);
-  assert.equal((await call('POST', '/api/chat', { messages: [{ from: 'user', text: 'Hi' }] })).status, 503);
+  const tip = await call('POST', '/api/chat', { messages: [{ from: 'user', text: 'How do I warm up?' }] });
+  assert.equal(tip.body.prepared, true); assert.match(tip.body.reply, /jogging/);
+  assert.equal((await call('POST', '/api/chat', { messages: [] })).status, 400);
+});
+
+test('bookings hold a slot for one person until cancelled', async () => {
   const turfs = (await call('GET', '/api/turfs')).body;
-  const booking = { turfId: turfs[0]._id, date: '2099-01-01', slot: '18:00' };
+  const date = dayAhead(5);
+  const booking = { turfId: turfs[0]._id, date, slot: '18:00' };
+  const slot = async (time) => (await call('GET', `/api/turfs/${turfs[0]._id}/slots?date=${date}`)).body.slots.find((s) => s.time === time).free;
   assert.equal((await call('POST', '/api/booking', booking)).status, 401);
-  assert.equal((await call('POST', '/api/booking', { ...booking, date: '2020-01-01' }, tokens.student)).status, 400);
+  for (const bad of [{ date: '2020-01-01' }, { date: '2099-01-01' }, { date: '2027-02-31' }, { slot: '03:00' }, { turfId: { $ne: null } }]) assert.equal((await call('POST', '/api/booking', { ...booking, ...bad }, tokens.student)).status, 400, JSON.stringify(bad));
   assert.equal((await call('POST', '/api/booking', { ...booking, turfId: turfs[2]._id }, tokens.student)).status, 409);
-  assert.equal((await call('POST', '/api/booking', booking, tokens.student)).status, 503);
+  assert.equal(await slot('18:00'), true);
+  const race = await Promise.all([tokens.student, tokens.admin].map((token) => call('POST', '/api/booking', booking, token)));
+  assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(await slot('18:00'), false);
+  const [winner, loser] = race[0].status === 201 ? [tokens.student, tokens.admin] : [tokens.admin, tokens.student];
+  const { booking: made } = race.find((r) => r.status === 201).body;
+  assert.equal(made.status, 'confirmed'); assert.equal(made.paid, false);
+  assert.equal((await call('POST', `/api/me/bookings/${made._id}/cancel`, {}, loser)).status, 404);
+  assert.equal((await call('POST', `/api/me/bookings/${made._id}/cancel`, {}, winner)).body.status, 'cancelled');
+  assert.equal(await slot('18:00'), true);
+  for (const time of ['06:00', '08:00', '10:00']) assert.equal((await call('POST', '/api/booking', { ...booking, slot: time }, tokens.student)).status, 201);
+  assert.equal((await call('POST', '/api/booking', { ...booking, slot: '12:00' }, tokens.student)).status, 409);
+  const mine = (await call('GET', '/api/me/bookings', null, tokens.student)).body.filter((b) => b.active);
+  assert.equal(mine.length, 3);
+  assert.equal((await call('GET', '/api/admin/bookings', null, tokens.student)).status, 403);
+  assert.ok((await call('GET', '/api/admin/bookings', null, tokens.admin)).body.some((b) => b.user.name === 'Sam Student'));
+  for (const b of mine) assert.equal((await call('DELETE', `/api/admin/bookings/${b._id}`, null, tokens.admin)).body.status, 'cancelled');
+});
+
+test('online payment confirms a booking only once Stripe says it is paid', async () => {
+  const turfs = (await call('GET', '/api/turfs')).body;
+  const book = (slot, turf = turfs[1]) => call('POST', '/api/booking', { turfId: turf._id, date: dayAhead(6), slot }, tokens.student, paid);
+  const check = (id) => call('GET', `/api/me/bookings/${id}`, null, tokens.student, paid);
+  const cancel = (id) => call('POST', `/api/me/bookings/${id}/cancel`, {}, tokens.student, paid);
+  const good = (await book('18:00')).body; assert.ok(good.url); assert.equal(good.booking.status, 'pending'); assert.equal(good.booking.sessionId, undefined);
+  assert.equal((await book('18:00')).status, 409);
+  const done = (await check(good.booking._id)).body; assert.equal(done.status, 'confirmed'); assert.equal(done.paid, true);
+  assert.equal((await cancel(done._id)).status, 409);
+  const unpaid = (await book('20:00')).body.booking;
+  assert.equal((await check(unpaid._id)).body.status, 'pending');
+  assert.equal((await cancel(unpaid._id)).body.status, 'cancelled');
+  const left = (await book('20:00')).body.booking; // abandoned: the hold runs out and the slot opens again
+  await db.collection('bookings').updateOne({ _id: new mongoose.Types.ObjectId(left._id) }, { $set: { holdUntil: new Date(0) } });
+  const slots = (await call('GET', `/api/turfs/${turfs[1]._id}/slots?date=${dayAhead(6)}`, null, null, paid)).body;
+  assert.equal(slots.payment, 'online'); assert.equal(slots.slots.find((s) => s.time === '20:00').free, true); assert.equal(slots.slots.find((s) => s.time === '18:00').free, false);
+  const broken = (await call('POST', '/api/admin/turfs', { name: 'Broken', location: 'L' }, tokens.admin)).body;
+  assert.equal((await book('10:00', broken)).status, 502);
+  assert.equal(await db.collection('bookings').countDocuments({ turfName: 'Broken', active: true }), 0);
+  await call('DELETE', `/api/admin/turfs/${broken.id}`, null, tokens.admin);
+});
+
+test('profile and password changes', async () => {
+  const change = (body) => call('PUT', '/api/me/profile', body, tokens.student);
+  assert.equal((await change({ name: 'S' })).status, 400);
+  assert.equal((await change({ name: 'Sam S', mobile: 'abc' })).status, 400);
+  assert.equal((await change({ name: 'Sam Student', mobile: '9876500000', year: 'Second Year', department: 'Maths', role: 'admin' })).status, 200);
+  const me = (await call('GET', '/api/auth/me', null, tokens.student)).body;
+  assert.equal(me.department, 'Maths'); assert.equal(me.role, 'user');
+  const password = (currentPassword, newPassword) => call('POST', '/api/me/password', { currentPassword, newPassword }, tokens.student);
+  assert.equal((await password('wrong-pass', 'third-pass')).status, 400);
+  assert.equal((await password('second-pass', 'short')).status, 400);
+  assert.equal((await password('second-pass', 'third-pass')).status, 200);
+  assert.equal((await call('POST', '/api/auth/login', { email: 'student@example.com', password: 'third-pass' })).status, 200);
+});
+
+test('news articles, tables, search and contact', async () => {
+  const [story] = (await call('GET', '/api/news')).body;
+  assert.ok((await call('GET', `/api/news/${story._id}`)).body.content.length > 100);
+  assert.equal((await call('GET', '/api/news/nope')).status, 404);
+  const tables = (await call('GET', '/api/standings')).body;
+  for (const { rows } of tables) for (const r of rows) { assert.equal(r.won + r.drawn + r.lost, r.played); assert.equal(r.points, r.won * 3 + r.drawn); }
+  const found = (await call('GET', '/api/search?q=foot')).body;
+  assert.ok(found.clubs.length && found.upcoming.length && found.results.length);
+  assert.equal((await call('GET', '/api/search?q=(%5B')).status, 200);
+  assert.equal((await call('GET', '/api/search?q=a')).status, 400);
+  const message = { name: 'Vee', email: 'v@example.com', message: 'When do trials start?' };
+  assert.equal((await call('POST', '/api/contact', { ...message, email: 'nope' })).status, 400);
+  assert.equal((await call('POST', '/api/contact', message)).status, 201);
+  assert.equal((await call('GET', '/api/admin/messages', null, tokens.student)).status, 403);
+  const inbox = (await call('GET', '/api/admin/messages', null, tokens.admin)).body; assert.equal(inbox.length, 1);
+  assert.equal((await call('DELETE', `/api/admin/messages/${inbox[0]._id}`, null, tokens.admin)).status, 200);
 });
 
 test('admin can manage everything; students cannot', async () => {

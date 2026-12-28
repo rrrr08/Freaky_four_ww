@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
+import useTitle from '../hooks/useTitle';
+import { downloadEvent } from '../src/calendarFile';
 import { formatDate } from '../src/format';
 import { sportKey } from '../src/sports';
 import Court from './Court';
 import Crest from './Crest';
 
-export const PageHead = ({ title, sport, children }) => (
-  <header className="page-head" data-sport={sportKey(sport)}>
-    <div><h1>{title}</h1>{children && <p>{children}</p>}</div>
-    <div className="art"><Court sport={sport} wide /></div>
-  </header>
-);
+export function PageHead({ title, sport, children }) {
+  useTitle(title);
+  return (
+    <header className="page-head" data-sport={sportKey(sport)}>
+      <div><h1>{title}</h1>{children && <p>{children}</p>}</div>
+      <div className="art"><Court sport={sport} wide /></div>
+    </header>
+  );
+}
 
 export const AuthShell = ({ sport = 'football', children }) => (
   <div className="auth" data-sport={sport}>{children}<div className="art"><Court sport={sport} /></div></div>
@@ -45,7 +50,7 @@ export function MatchCard({ match }) {
       <div className="match-head"><span>{match.category}</span><span>{formatDate(match.date, { weekday: 'short', day: 'numeric', month: 'short' })}{!played && `, ${match.time}`}</span></div>
       <div className="match-body">{sides.map(([team, score, other], i) => (
         <div key={i} className={`match-team ${played && score > other ? 'won' : ''} ${played && score < other ? 'lost' : ''}`}><Crest name={team} /><span>{team}</span>{played && <b>{score}</b>}</div>))}</div>
-      <p className="match-foot">{match.venue}{played && match.mvp && `. MVP: ${match.mvp}`}</p>
+      <div className="match-foot"><span>{match.venue}{played && match.mvp && `. MVP: ${match.mvp}`}</span>{!played && /^\d{1,2}:\d{2}$/.test(match.time) && <button className="link" aria-label={`Add ${match.team1} v ${match.team2} to your calendar`} onClick={() => downloadEvent({ id: match._id, title: `${match.team1} v ${match.team2}`, place: match.venue, date: match.date, time: match.time })}>Add to calendar</button>}</div>
     </li>
   );
 }
@@ -65,4 +70,10 @@ export function Dialog({ label, onClose, children }) {
   const ref = useRef(null);
   useEffect(() => { const dialog = ref.current; dialog.showModal(); return () => dialog.close(); }, []);
   return <dialog ref={ref} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => e.target === ref.current && onClose()}>{children}</dialog>;
+}
+
+export function Confirm({ title, children, action, keep = 'Cancel', onConfirm, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); } };
+  return <Dialog label={title} onClose={onClose}><div className="dialog-body stack"><h2>{title}</h2><p>{children}</p><div className="row"><button className="btn danger" disabled={busy} onClick={run}>{action}</button><button className="btn ghost" onClick={onClose}>{keep}</button></div></div></Dialog>;
 }

@@ -45,10 +45,13 @@ const live = [
 ];
 
 const news = [
-  ['Trials open for the spring squads', 'All six clubs are holding open trials this month. Turn up in kit; no experience is needed for the development squads.', '1461896836934-ffe607ba8211', 'Clubs'],
-  ['Floodlights back on at the Main Stadium', 'Evening sessions have resumed after the upgrade, and the turf can be booked until 22:00 again.', '1431324155629-1a6deb1dec8d', 'Facilities'],
-  ['How to pace your first 5K', 'Start slower than feels natural, hold it for the first kilometre, then build. Three easy runs a week is plenty.', '1552674605-db6ffd4facb5', 'Training']
-].map(([title, description, image, category], i) => ({ title, description, image: photo(image), category, date: days(-2 - i * 5) }));
+  ['Trials open for the spring squads', 'All six clubs are holding open trials this month. Turn up in kit; no experience is needed for the development squads.', '1461896836934-ffe607ba8211', 'Clubs',
+    'Every club is looking for new players before the spring fixtures begin.\n\nEach trial lasts about an hour: a warm-up, some basic drills and a short game. Coaches are looking for people who want to train and improve, not only for experienced players.\n\nBring water, comfortable kit and suitable shoes. Rackets are provided for badminton. If you can’t make a trial, join the club from its page and introduce yourself at the next training session.'],
+  ['Floodlights back on at the Main Stadium', 'Evening sessions have resumed after the upgrade, and the turf can be booked until 22:00 again.', '1431324155629-1a6deb1dec8d', 'Facilities',
+    'The new lights cover the whole pitch evenly, so the dark corner by the north goal is gone.\n\nThe last session of the day starts at 20:00. Turf slots are two hours long and can be booked up to 60 days ahead from the Book a turf page.\n\nPlease leave the ground on time so the staff can lock up.'],
+  ['How to pace your first 5K', 'Start slower than feels natural, hold it for the first kilometre, then build. Three easy runs a week is plenty.', '1552674605-db6ffd4facb5', 'Training',
+    'Most first-timers start too fast and spend the last two kilometres paying for it.\n\nRun the first kilometre at a pace where you could still talk. If you feel good at halfway, speed up slightly. Save any real effort for the last 500 metres.\n\nIn training, keep two of your three weekly runs easy and make the third a little longer each week. Rest for a day between runs.']
+].map(([title, description, image, category, content], i) => ({ title, description, content, image: photo(image), category, date: days(-2 - i * 5) }));
 
 const facts = [
   ['Basketball started with a peach basket', 'James Naismith nailed peach baskets to a gym balcony in 1891. Someone had to climb up to fetch the ball after every score.', '🏀', 'Basketball', '1891-12-21'],

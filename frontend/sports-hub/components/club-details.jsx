@@ -7,10 +7,12 @@ import { useAuth } from '../src/AuthContext';
 import { sportKey } from '../src/sports';
 import Court from './Court';
 import { Fixtures, Load, Pic } from './ui';
+import useTitle from '../hooks/useTitle';
 
 export default function ClubDetails() {
   const { name } = useParams();
   const club = useApi(`/api/club-details/${encodeURIComponent(name)}`);
+  useTitle(club.data?.name);
   const { user, isAuthenticated, updateUser } = useAuth();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);

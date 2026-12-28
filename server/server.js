@@ -5,14 +5,18 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const rateLimit = require('express-rate-limit');
 
 const authRoutes = require('./routes/authRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const quizRoutes = require('./routes/quizRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const accountRoutes = require('./routes/accountRoutes');
+const bookingRoutes = require('./routes/bookingRoutes');
 const { authenticateToken, requireAdmin } = require('./middlewares/adminMiddleware');
 const { evaluateMatchPredictions } = require('./controllers/predictionController');
 const { getPredictionUser, settleMatch } = require('./services/predictions');
+const standings = require('./services/standings');
 const { startSimulation } = require('./services/simulation');
 
 const User = require('./models/User');
@@ -30,6 +34,8 @@ const LiveMatchPrediction = require('./models/live_match_prediction');
 const PredictionUser = require('./models/prediction_user');
 const PredictionMatch = require('./models/prediction_match');
 const Turf = require('./models/turf');
+const Booking = require('./models/booking');
+const Message = require('./models/message');
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -67,6 +73,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/quiz', quizRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/me', accountRoutes);
 
 // --- Gallery
 app.get('/api/gallery', async (req, res) => res.json(await Gallery.find().sort({ id: 1 })));
@@ -153,8 +160,45 @@ app.get('/api/club-details/:id', async (req, res) => {
 
 // --- News, facts, stats
 app.get('/api/news', async (req, res) => res.json(await News.find().sort({ date: -1 })));
+app.get('/api/news/:id', async (req, res) => {
+  const story = isId(req.params.id) && await News.findById(req.params.id);
+  if (!story) return res.status(404).json({ message: 'Story not found' });
+  res.json(story);
+});
 app.get('/api/funfacts', async (req, res) => res.json(await Facts.find()));
 app.get('/api/stats', async (req, res) => res.json(await Stats.find()));
+
+// --- League tables, search and contact
+app.get('/api/standings', async (req, res) => res.json(standings(await Match.find().lean())));
+app.get('/api/search', async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
+  if (query.length < 2) return res.status(400).json({ message: 'Type at least 2 letters' });
+  const like = new RegExp(escapeRegex(query), 'i');
+  const anyOf = (...fields) => ({ $or: fields.map((field) => ({ [field]: like })) });
+  const game = anyOf('team1', 'team2', 'category', 'venue');
+  const [clubs, news, turfs, upcoming, results] = await Promise.all([
+    Club.find(anyOf('name', 'description', 'type')).sort({ name: 1 }).limit(6),
+    News.find(anyOf('title', 'description', 'content', 'category')).sort({ date: -1 }).limit(6),
+    Turf.find(anyOf('name', 'location')).limit(6),
+    UpcomingMatch.find({ ...game, date: { $gte: startOfToday() } }).sort({ date: 1 }).limit(6),
+    Match.find(game).sort({ date: -1 }).limit(6)
+  ]);
+  res.json({ clubs, news, turfs, upcoming, results });
+});
+const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, message: { message: 'You have sent several messages. Please try again in an hour.' } });
+app.post('/api/contact', contactLimiter, async (req, res) => {
+  const { name, email, message } = req.body || {};
+  if (![name, email, message].every((value) => typeof value === 'string')) return res.status(400).json({ message: 'Please fill in every field' });
+  if (message.trim().length < 10) return res.status(400).json({ message: 'Please write at least 10 characters' });
+  await Message.create({ name, email, message });
+  res.status(201).json({ message: 'Message sent' });
+});
+app.get('/api/admin/messages', authenticateToken, requireAdmin, async (req, res) => res.json(await Message.find().sort({ createdAt: -1 }).limit(500)));
+app.delete('/api/admin/messages/:id', authenticateToken, requireAdmin, async (req, res) => {
+  const message = isId(req.params.id) && await Message.findByIdAndDelete(req.params.id);
+  if (!message) return res.status(404).json({ message: 'Message not found' });
+  res.json({ message: 'Message deleted' });
+});
 
 // --- Live matches
 const statusOrder = { live: 0, upcoming: 1, finished: 2 };
@@ -239,44 +283,8 @@ app.post('/api/admin/live-matches/:matchId/update-scores', authenticateToken, re
   res.json({ message: 'Match scores updated successfully', match });
 });
 
-// Without a Stripe key only bookings are unavailable; the rest of the API still starts.
-const stripe = process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null;
-const SLOTS = ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
-app.post('/api/booking', authenticateToken, async (req, res) => {
-  const { turfId, date, slot } = req.body || {};
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T23:59:59`) : null;
-  if (!isId(turfId) || !day || Number.isNaN(day.getTime()) || day < new Date() || !SLOTS.includes(slot)) {
-    return res.status(400).json({ message: 'Please choose a turf, a future date and a time' });
-  }
-  const turf = await Turf.findById(turfId);
-  if (!turf) return res.status(404).json({ message: 'Turf not found' });
-  if (!turf.availability) return res.status(409).json({ message: 'This turf is not available' });
-  if (!stripe) return res.status(503).json({ message: 'Online payment is not set up yet' });
-
-  const origin = req.get('origin');
-  const siteUrl = allowedOrigins.includes(origin) ? origin : trimSlash((process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0]);
-  try {
-    const session = await stripe.checkout.sessions.create({
-      mode: 'payment',
-      customer_email: req.user.email,
-      line_items: [{
-        quantity: 1,
-        price_data: {
-          currency: 'inr',
-          unit_amount: Math.round(turf.price * 100), // paise; always from the database
-          product_data: { name: `Turf booking: ${turf.name}`, description: `${turf.location}, ${date} at ${slot}` }
-        }
-      }],
-      metadata: { turfId, date, slot, userId: String(req.user._id) },
-      success_url: `${siteUrl}/payment/PaymentSuccess`,
-      cancel_url: `${siteUrl}/payment/PaymentFailed`
-    });
-    res.json({ id: session.id, url: session.url });
-  } catch (error) {
-    console.error('Stripe checkout error:', error.message);
-    res.status(502).json({ message: 'Could not start the payment. Please try again.' });
-  }
-});
+// --- Bookings
+app.use('/api', bookingRoutes((origin) => (allowedOrigins.includes(origin) ? origin : trimSlash((process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0]))));
 
 app.use('/api/admin', adminRoutes);
 
@@ -294,6 +302,7 @@ const start = async () => {
     if (!process.env[name]) throw new Error(`${name} is not set. See server/.env.example`);
   }
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+  await Booking.init(); // the slot lock must exist before anyone can book
   app.listen(port, () => console.log(`API listening on port ${port}`));
   startSimulation();
 };

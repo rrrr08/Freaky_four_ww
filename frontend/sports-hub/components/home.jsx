@@ -4,6 +4,7 @@ import { formatDate } from '../src/format';
 import { sportKey } from '../src/sports';
 import Court from './Court';
 import Crest from './Crest';
+import { Stories } from './story';
 import { Fixtures, Load, Pic } from './ui';
 
 const turfPhoto = 'https://images.unsplash.com/photo-1459865264687-595d652de67e?auto=format&fit=crop&w=1800&q=75';
@@ -31,6 +32,7 @@ export default function Home() {
   const recent = useApi('/api/recent_matches');
   const upcoming = useApi('/api/upcoming_matches');
   const clubs = useApi('/api/clubs');
+  const news = useApi('/api/news');
   const live = useApi('/api/live_matches', 20000);
   const match = live.data?.find((m) => m.status === 'live');
   const nextFor = (club) => upcoming.data?.find((m) => sportKey(m.category) === sportKey(club.name) && sportKey(club.name) !== 'other');
@@ -50,11 +52,15 @@ export default function Home() {
       </section>
       <section className="feature on-dark">
         <Pic src={turfPhoto} alt="" />
-        <div className="wrap"><div><h2>Got a team but no pitch?</h2><p>Book a campus turf by the session and pay online.</p></div><Link className="btn" to="/turf">Book a turf</Link></div>
+        <div className="wrap"><div><h2>Got a team but no pitch?</h2><p>Book a campus turf by the session and see free times straight away.</p></div><Link className="btn" to="/turf">Book a turf</Link></div>
       </section>
       <section className="section wrap">
         <div className="section-head"><h2>Latest results</h2><Link className="link" to="/result">All results</Link></div>
         <Load from={recent} empty="No results yet.">{(list) => <Fixtures matches={list.slice(0, 4)} />}</Load>
+      </section>
+      <section className="section wrap">
+        <div className="section-head"><h2>News</h2><Link className="link" to="/blog">All news</Link></div>
+        <Load from={news} empty="No news yet.">{(list) => <Stories list={list.slice(0, 3)} />}</Load>
       </section>
     </>
   );

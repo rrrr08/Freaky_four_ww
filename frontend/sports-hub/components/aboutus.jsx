@@ -8,7 +8,7 @@ export default function AboutUs() {
       <section className="section wrap grid">
         <div className="panel stack"><h2>Play</h2><p>Join a club at any level. Squads, fixtures and results sit on each club’s page.</p><Link className="link" to="/sports-clubs">Browse clubs</Link></div>
         <div className="panel stack"><h2>Follow</h2><p>Watch live scores, predict the result and climb the leaderboard.</p><Link className="link" to="/livesports">See live scores</Link></div>
-        <div className="panel stack"><h2>Book</h2><p>Reserve a campus turf for your own game and pay online.</p><Link className="link" to="/turf">Find a turf</Link></div>
+        <div className="panel stack"><h2>Book</h2><p>See which times are free and reserve a campus turf for your own game.</p><Link className="link" to="/turf">Find a turf</Link></div>
       </section>
     </>
   );

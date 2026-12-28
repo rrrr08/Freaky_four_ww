@@ -3,8 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { post } from '../src/config/api';
 import { AuthShell, Field } from './ui';
+import useTitle from '../hooks/useTitle';
 
 export default function ResetPassword() {
+  useTitle('New password');
   const { state } = useLocation();
   const navigate = useNavigate();
   const [password, setPassword] = useState('');

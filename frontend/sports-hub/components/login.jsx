@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { post } from '../src/config/api';
 import { AuthShell, Field } from './ui';
+import useTitle from '../hooks/useTitle';
 
 export default function Login() {
+  useTitle('Sign in');
   const [form, setForm] = useState({ email: '', password: '' });
   const [forgot, setForgot] = useState(false);
   const [error, setError] = useState('');

@@ -17,7 +17,7 @@ export default function SportsBot() {
     if (!question || busy) return;
     const next = [...messages, { from: 'user', text: question }];
     setMessages(next); setText(''); setError(''); setBusy(true);
-    try { const { reply } = await post('/api/chat', { messages: next.slice(-12) }); setMessages([...next, { from: 'bot', text: reply }]); }
+    try { const { reply, prepared } = await post('/api/chat', { messages: next.slice(-12) }); setMessages([...next, { from: 'bot', text: reply, prepared }]); }
     catch (e) { setError(e.message); setMessages(messages); setText(question); } finally { setBusy(false); }
   };
   return (
@@ -27,7 +27,7 @@ export default function SportsBot() {
         <div className="chat">
           <div className="chat-log" ref={log} aria-live="polite">
             {!messages.length && !error && <div className="stack"><p className="muted">Try one of these, or ask your own.</p><div className="chips">{ideas.map((i) => <button className="chip" key={i} onClick={() => send(i)}>{i}</button>)}</div></div>}
-            {messages.map((m, i) => <p key={i} className={`bubble ${m.from}`}>{m.text}</p>)}
+            {messages.map((m, i) => <p key={i} className={`bubble ${m.from}`}>{m.text}{m.prepared && <small>Prepared tip. The AI coach isn’t available right now.</small>}</p>)}
             {busy && <p className="bubble">Thinking…</p>}
             {error && <p className="note error" role="alert">{error}</p>}
           </div>

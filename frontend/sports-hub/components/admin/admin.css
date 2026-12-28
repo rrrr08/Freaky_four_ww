@@ -11,7 +11,6 @@
 .search { width: 210px !important; }
 .admin-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .admin-row > div:first-child { min-width: 0; overflow-wrap: anywhere; } .admin-row > .row { flex-shrink: 0; }
-.link.danger { color: var(--live); } .btn.danger { background: var(--live); border-color: var(--live); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; } .form-grid .full, .form-grid .events { grid-column: 1 / -1; }
 .hint { font-size: .92rem; margin-top: .3rem; }
 .check { display: flex; align-items: center; gap: .6rem; min-height: 46px; font-weight: 500; } .check input { width: 20px; height: 20px; accent-color: var(--ink); }

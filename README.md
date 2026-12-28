@@ -52,4 +52,6 @@ Predictions score 5 points for the exact score, 3 for the right result and margi
 
 **Site on Vercel:** set the root directory to `frontend/sports-hub`. The API address is `VITE_API_BASE_URL` in `.env.production`. Everything in a `VITE_` variable is public, so never put a secret there.
 
-Turf payments go through Stripe Checkout. Paid bookings appear in the Stripe dashboard; the app does not yet store them or block a slot that is already taken.
+Turf bookings are stored and each slot can be booked once. With `STRIPE_SECRET_KEY` set, players pay through Stripe Checkout and the slot is held for about half an hour while they do. Without it, bookings are confirmed at once and paid at the ground. Cancelling a paid booking in the admin area frees the slot but does not refund it; do that in the Stripe dashboard.
+
+Without `GOOGLE_API_KEY`, the coach answers with prepared tips instead of AI replies.

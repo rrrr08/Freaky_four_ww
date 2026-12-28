@@ -2,8 +2,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import useApi from '../../hooks/useApi';
 import { post } from '../../src/config/api';
-import { Dialog, Field, Load } from '../ui';
-import { Confirm } from './ResourceManager';
+import { Confirm, Dialog, Field, Load } from '../ui';
 
 function NewPlayer({ clubId, onClose, onSaved }) {
   const [form, setForm] = useState({ name: '', email: '', year: '', department: '' });

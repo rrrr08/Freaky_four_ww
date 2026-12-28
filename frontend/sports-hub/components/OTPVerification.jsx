@@ -4,8 +4,10 @@ import toast from 'react-hot-toast';
 import { post } from '../src/config/api';
 import { useAuth } from '../src/AuthContext';
 import { AuthShell, Field } from './ui';
+import useTitle from '../hooks/useTitle';
 
 export default function OTPVerification() {
+  useTitle('Enter your code');
   const [params] = useSearchParams();
   const email = params.get('email');
   const reset = params.get('type') === 'reset';
