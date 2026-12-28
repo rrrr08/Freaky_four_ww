@@ -8,7 +8,7 @@ const emailConfig = {
   // Option 1: Brevo (Sendinblue) - Recommended
   brevo: {
     host: 'smtp-relay.brevo.com',
-    port: 587,
+    port: 2525, // Render's free plan blocks 25, 465 and 587
     secure: false,
     auth: {
       user: process.env.EMAIL_USER,
@@ -43,7 +43,10 @@ const emailService = process.env.EMAIL_SERVICE || 'brevo';
 let transporter;
 
 if (hasEmailCredentials) {
-  transporter = nodemailer.createTransport(emailConfig[emailService]);
+  transporter = nodemailer.createTransport(
+    { connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000, ...(emailConfig[emailService] || emailConfig.brevo) },
+    { from: process.env.EMAIL_FROM || process.env.EMAIL_USER }
+  );
   
   // Test the connection
   transporter.verify(function(error, success) {

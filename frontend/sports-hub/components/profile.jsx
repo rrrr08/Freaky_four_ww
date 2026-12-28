@@ -1,58 +1,28 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import useApi from '../hooks/useApi';
 import { useAuth } from '../src/AuthContext';
-import './css/profile.css';
+import { PageHead } from './ui';
 
-const Profile = () => {
+const roles = { admin: 'Administrator', club_leader: 'Club leader', user: 'Student' };
+
+export default function Profile() {
   const { user, logout } = useAuth();
-  
-  if (!user) {
-    return (
-      <div className="profile-container">
-        <div className="profile-card">
-          <h2>Not Logged In</h2>
-          <p>Please log in to view your profile</p>
-          <Link to="/login" className="profile-button">Login</Link>
-        </div>
-      </div>
-    );
-  }
-
+  const navigate = useNavigate();
+  const club = useApi(user.club ? '/api/clubs/my-club' : null);
+  const stats = user.predictionStats;
+  const rows = [['Email', user.email], ['Mobile', user.mobile], ['Year', user.year], ['Department', user.department], ['Account', roles[user.role]]].filter(([, v]) => v);
   return (
-    <div className="profile-container">
-      <div className="profile-card">
-        <div className="profile-header">
-          <div className="profile-avatar">
-            {user.name ? user.name.charAt(0).toUpperCase() : '?'}
-          </div>
-          <h2>{user.name || 'User'}</h2>
-          <p>{user.email}</p>
-        </div>
-        
-        <div className="profile-details">
-          <div className="profile-info-item">
-            <span className="label">Username:</span>
-            <span className="value">{user.username || 'Not set'}</span>
-          </div>
-          <div className="profile-info-item">
-            <span className="label">Role:</span>
-            <span className="value">{user.role || 'User'}</span>
-          </div>
-        </div>
-
-        <div className="profile-actions">
-          {user.role === 'admin' && (
-            <Link to="/admin" className="profile-button admin-button">
-              Admin Dashboard
-            </Link>
-          )}
-          <button onClick={logout} className="profile-button logout-button">
-            Logout
-          </button>
-        </div>
+    <>
+      <PageHead sport="other" title={user.name} />
+      <div className="section wrap split">
+        <section className="panel"><h2>Your details</h2><table className="plain"><tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table></section>
+        <aside className="stack">
+          <div className="panel stack"><h3>Your club</h3>{club.data?.[0] ? <Link className="link" to={`/club-details/${encodeURIComponent(club.data[0].name)}`}>{club.data[0].name}</Link> : <><p className="muted">You haven’t joined a club.</p><Link className="link" to="/sports-clubs">Find one</Link></>}</div>
+          <div className="panel stack"><h3>Predictions</h3><p>{stats ? `${stats.total_point} points, ${Math.round(stats.accuracy * 100)}% accuracy` : 'No predictions yet.'}</p><Link className="link" to="/gamepage">Predict a score</Link></div>
+          {['admin', 'club_leader'].includes(user.role) && <Link className="btn" to="/admin">Open management</Link>}
+          <button className="btn ghost" onClick={() => { logout(); navigate('/'); }}>Sign out</button>
+        </aside>
       </div>
-    </div>
+    </>
   );
-};
-
-export default Profile;
+}

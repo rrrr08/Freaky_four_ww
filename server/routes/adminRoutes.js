@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { authenticateToken, requireAdmin, requireClubLeader } = require('../middlewares/adminMiddleware');
+const { authenticateToken, requireAdmin, requireClubLeader, requireOwnFixture } = require('../middlewares/adminMiddleware');
 
 // Apply authentication to all admin routes
 router.use(authenticateToken);
@@ -43,6 +43,7 @@ const {
   
   // Player Management
   addPlayerToClub,
+  addNewPlayer,
   removePlayerFromClub,
   listClubPlayers,
 } = require('../controllers/adminController');
@@ -106,29 +107,19 @@ router.put('/upcoming-matches/:id', requireAdmin, updateUpcomingMatch);
 router.delete('/upcoming-matches/:id', requireAdmin, deleteUpcomingMatch);
 
 // Upcoming Match Management Routes (club_leader)
-router.post('/my-upcoming-matches', requireClubLeader('club'), createUpcomingMatch);
-router.put('/my-upcoming-matches/:id', requireClubLeader('upcoming_match'), updateUpcomingMatch);
-router.delete('/my-upcoming-matches/:id', requireClubLeader('upcoming_match'), deleteUpcomingMatch);
+router.post('/my-upcoming-matches', requireClubLeader('club'), requireOwnFixture, createUpcomingMatch);
+router.put('/my-upcoming-matches/:id', requireClubLeader('upcoming_match'), requireOwnFixture, updateUpcomingMatch);
+router.delete('/my-upcoming-matches/:id', requireClubLeader('upcoming_match'), requireOwnFixture, deleteUpcomingMatch);
 
 // Review Management Routes (admin)
 router.post('/reviews', requireAdmin, createReview);
 router.put('/reviews/:id', requireAdmin, updateReview);
 router.delete('/reviews/:id', requireAdmin, deleteReview);
 
-// Review Management Routes (club_leader)
-router.post('/my-reviews', requireClubLeader('club'), createReview);
-router.put('/my-reviews/:id', requireClubLeader('review'), updateReview);
-router.delete('/my-reviews/:id', requireClubLeader('review'), deleteReview);
-
 // Gallery Management Routes (admin)
 router.post('/gallery', requireAdmin, createGalleryItem);
 router.put('/gallery/:id', requireAdmin, updateGalleryItem);
 router.delete('/gallery/:id', requireAdmin, deleteGalleryItem);
-
-// Gallery Management Routes (club_leader)
-router.post('/my-gallery', requireClubLeader('club'), createGalleryItem);
-router.put('/my-gallery/:id', requireClubLeader('gallery'), updateGalleryItem);
-router.delete('/my-gallery/:id', requireClubLeader('gallery'), deleteGalleryItem);
 
 // News Management Routes (admin only)
 router.post('/news', requireAdmin, createNews);
@@ -159,9 +150,10 @@ router.put('/users/:id', requireAdmin, require('./../controllers/adminController
 router.delete('/users/:id', requireAdmin, require('./../controllers/adminController').deleteUser);
 
 // Player Management Routes (admin)
-router.post('/clubs/add-player', requireAdmin, addPlayerToClub);
-router.post('/clubs/remove-player', requireAdmin, removePlayerFromClub);
-router.get('/clubs/:clubId/players', requireAdmin, listClubPlayers);
+router.post('/clubs/add-player', requireClubLeader('club'), addPlayerToClub);
+router.post('/clubs/add-new-player', requireClubLeader('club'), addNewPlayer);
+router.post('/clubs/remove-player', requireClubLeader('club'), removePlayerFromClub);
+router.get('/clubs/:clubId/players', requireClubLeader('club'), listClubPlayers);
 
 // Player Management Routes (club_leader)
 router.post('/my-club/add-player', requireClubLeader('club'), addPlayerToClub);

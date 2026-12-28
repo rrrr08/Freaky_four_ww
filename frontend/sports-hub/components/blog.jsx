@@ -1,87 +1,18 @@
+import useApi from '../hooks/useApi';
+import { sportKey } from '../src/sports';
+import { Load, PageHead, Pic } from './ui';
+import { formatDate } from '../src/format';
 
-import React from 'react';
-import NewsFeed from './newsfeed';
-import './css/blog.css';
-
-const Blog = () => {
+export default function Blog() {
+  const news = useApi('/api/news');
+  const facts = useApi('/api/funfacts');
   return (
-    <div className="blog-page">
-      {/* Hero Section */}
-      <section className="blog-hero">
-        <div className="hero-background">
-          <div className="hero-particles"></div>
-          <div className="hero-gradient-overlay"></div>
-        </div>
-        
-        <div className="hero-content">
-          <div className="hero-text-container">
-            <span className="hero-badge">
-              <span className="badge-icon">📰</span>
-              Sports Blog
-            </span>
-            
-            <h1 className="hero-title">
-              Campus Sports
-              <span className="hero-title-highlight"> Stories</span>
-            </h1>
-            
-            <p className="hero-description">
-              Dive into the exciting world of campus athletics. From match highlights 
-              to player interviews, discover the stories that make our sports community extraordinary.
-            </p>
-            
-            
-            <div className="hero-cta">
-              <button className="hero-btn primary">
-                <span className="btn-text">Explore Stories</span>
-                <span className="btn-icon">→</span>
-              </button>
-              <button className="hero-btn secondary">
-                <span className="btn-text">Fun Facts</span>
-                <span className="btn-icon">⚡</span>
-              </button>
-            </div>
-          </div>
-          
-          <div className="hero-cards">
-            <div className="stat-card">
-                <span className="stat-icon">🏆</span>
-                <div className="stat-info">
-                    <span className="stat-number">Championship</span>
-                    <span className="stat-label">Victory Stories</span>
-                </div>
-            </div>
-            <div className="stat-card">
-                <span className="stat-icon">⚽</span>
-                <div className="stat-info">
-                    <span className="stat-number">Match</span>
-                    <span className="stat-label">Highlights</span>
-                </div>
-            </div>
-            <div className="stat-card">
-                <span className="stat-icon">👥</span>
-                <div className="stat-info">
-                    <span className="stat-number">Player</span>
-                    <span className="stat-label">Interviews</span>
-                </div>
-            </div>
-          </div>
-        </div>
-        
-        <div className="hero-scroll-indicator">
-          <div className="scroll-arrow">↓</div>
-          <span className="scroll-text">Scroll to explore</span>
-        </div>
-      </section>
-      
-      {/* Content Section */}
-      <main className="blog-content">
-        <div className="content-container">
-          <NewsFeed />
-        </div>
-      </main>
-    </div>
+    <>
+      <PageHead sport="cricket" title="News">Updates from the clubs, plus a few things to say at half-time.</PageHead>
+      <section className="section wrap"><Load from={news} empty="No news yet.">{(list) => <>
+        <article className="lead"><div className="shot"><Pic src={list[0].image} alt="" /></div><div className="copy"><h2>{list[0].title}</h2><p>{list[0].description}</p><p className="muted">{list[0].category}, {formatDate(list[0].date)}</p></div></article>
+        <div style={{ marginTop: '2.5rem' }}>{list.slice(1).map((n) => <article className="story" key={n._id}><div className="shot"><Pic src={n.image} alt="" /></div><div className="copy"><h3>{n.title}</h3><p>{n.description}</p><p className="muted">{n.category}, {formatDate(n.date)}</p></div></article>)}</div></>}</Load></section>
+      <section className="section wrap"><h2 style={{ marginBottom: '1rem' }}>Did you know?</h2><Load from={facts}>{(list) => <ul className="facts">{list.map((f) => <li className="fact" key={f._id} data-sport={sportKey(f.category)}><h3>{f.title}</h3><p>{f.description}</p></li>)}</ul>}</Load></section>
+    </>
   );
-};
-
-export default Blog;
+}

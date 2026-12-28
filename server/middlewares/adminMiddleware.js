@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Club = require('../models/club');
+const UpcomingMatch = require('../models/new_match');
 
 // Middleware to check if user is authenticated
 const authenticateToken = async (req, res, next) => {
@@ -147,7 +149,25 @@ const requireClubLeader = (resourceType) => {
   };
 };
 
+// A club leader may only create or change fixtures in their own club's sport.
+const requireOwnFixture = async (req, res, next) => {
+  if (req.user.role === 'admin') return next();
+  const club = await Club.findById(req.user.club);
+  if (!club) return res.status(403).json({ message: 'Your club no longer exists' });
+  const sport = club.name.replace(/\s*club$/i, '');
+  if (req.params.id) {
+    const match = await UpcomingMatch.findById(req.params.id);
+    if (!match) return res.status(404).json({ message: 'Match not found' });
+    if (match.category.toLowerCase() !== sport.toLowerCase()) {
+      return res.status(403).json({ message: 'This match is not for your club' });
+    }
+  }
+  if (req.method !== 'DELETE') req.body = { ...req.body, category: sport };
+  next();
+};
+
 module.exports = {
+  requireOwnFixture,
   authenticateToken,
   requireAdmin,
   requireClubLeader

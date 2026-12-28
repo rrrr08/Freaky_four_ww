@@ -1,1191 +1,303 @@
-/**
- * Professional Business Management Platform - Main Server File
- * 
- * This is the main Express.js server that handles:
- * - Database connections and management
- * - API routes for business analytics, events, and user management
- * - Real-time event simulation and updates
- * - Payment processing integration
- * - Authentication and authorization
- * 
- * @author Web Wonders Team
- * @version 1.0.0
- * @description Professional platform for business analytics, event management, and predictions
- */
-
-// Core dependencies
-const express = require('express');
-const app = express();
-const mongoose = require('mongoose');
-const dotenv = require('dotenv');
+/** Campus Sports Hub API. */
 const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+
+const express = require('express');
+const mongoose = require('mongoose');
 const cors = require('cors');
-const rateLimit = require('express-rate-limit');
 
-// Load environment variables from .env file
-dotenv.config({ path: path.join(__dirname, '.env') });
+const authRoutes = require('./routes/authRoutes');
+const adminRoutes = require('./routes/adminRoutes');
+const quizRoutes = require('./routes/quizRoutes');
+const chatRoutes = require('./routes/chatRoutes');
+const { authenticateToken, requireAdmin } = require('./middlewares/adminMiddleware');
+const { evaluateMatchPredictions } = require('./controllers/predictionController');
+const { getPredictionUser, settleMatch } = require('./services/predictions');
+const { startSimulation } = require('./services/simulation');
 
-// Server configuration
+const User = require('./models/User');
+const Gallery = require('./models/gallery');
+const Review = require('./models/review');
+const Match = require('./models/match');
+const Club = require('./models/club');
+const ClubPlayer = require('./models/club-player');
+const UpcomingMatch = require('./models/new_match');
+const News = require('./models/news');
+const Facts = require('./models/facts');
+const Stats = require('./models/web_stats');
+const LiveMatch = require('./models/live_match');
+const LiveMatchPrediction = require('./models/live_match_prediction');
+const PredictionUser = require('./models/prediction_user');
+const PredictionMatch = require('./models/prediction_match');
+const Turf = require('./models/turf');
+
+const app = express();
 const port = process.env.PORT || 5000;
+app.set('trust proxy', 1); // Render sits in front of the app; needed for per-visitor rate limits
 
-
-
+const trimSlash = (url) => url.trim().replace(/\/$/, '');
 const allowedOrigins = [
-  'http://localhost:5173', 
-  'http://localhost:5174', 
-  'http://localhost:3000', 
-  'http://localhost:5000',
-  // Add your Vercel domain when you deploy
+  'http://localhost:5173',
+  'http://localhost:4173',
   'https://freaky-four-ww.vercel.app',
-  // You can also use environment variables
-  process.env.FRONTEND_URL
-].filter(Boolean); // Remove undefined values
+  ...(process.env.FRONTEND_URL || '').split(',').filter(Boolean).map(trimSlash)
+];
 
-app.use(cors({
-  origin: allowedOrigins,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-  credentials: true
-}));
-
-// Allow OPTIONS requests to pass through without requiring auth
-app.use((req, res, next) => {
-  if (req.method === 'OPTIONS') {
-    res.sendStatus(204);
-    return;
-  }
-  next();
-});
-
-// Authentication and security dependencies
-const jwt = require("jsonwebtoken");
-const connectDB = require("./config/db");
-
-// Route handlers
-const authRoutes = require("./routes/authRoutes");
-const adminRoutes = require("./routes/adminRoutes");
-const quizRoutes = require("./routes/quizRoutes");
-
-// Database Models - Business Analytics Platform
-const Gallery = require('./models/gallery');           // Image gallery management
-const User = require('./models/User');                 // User authentication and profiles
-const Review = require('./models/review');             // Client testimonials and reviews
-const Match = require('./models/match');               // Historical event/match data
-const Club = require('./models/club');                 // Organization/team information
-const methodoverride = require('method-override');     // HTTP method override for REST APIs
-const New_match = require('./models/new_match');       // Upcoming events/matches
-const News = require('./models/news');                 // News and announcements
-const Facts = require('./models/facts');               // Business facts and insights
-const Stats = require('./models/web_stats');           // Website/platform statistics
-const Live_Match = require('./models/live_match');     // Real-time event tracking
-const Prediction_user = require('./models/prediction_user');  // User prediction analytics
-const Prediction_Match = require('./models/prediction_match'); // Event prediction data
-const Player_user = require('./models/player_user');   // Player/participant profiles
-const Club_Details = require('./models/club-detail');  // Detailed organization info
-const Club_player = require('./models/club-player');   // Organization member mapping
-const Turf = require('./models/turf');                 // Venue/facility management
-
-// // Configure CORS to allow requests from the frontend
-
-// // Security: Rate limiting
-// const generalLimiter = rateLimit({
-//   windowMs: 15 * 60 * 1000, // 15 minutes
-//   max: 100, // Limit each IP to 100 requests per windowMs
-//   message: {
-//     error: 'Too many requests from this IP, please try again later.',
-//     retryAfter: '15 minutes'
-//   },
-//   standardHeaders: true,
-//   legacyHeaders: false,
-// });
-
-// // Stricter rate limiting for auth endpoints
-// const authLimiter = rateLimit({
-//   windowMs: 15 * 60 * 1000, // 15 minutes
-//   max: 10, // Limit each IP to 10 auth requests per windowMs
-//   message: {
-//     error: 'Too many authentication attempts, please try again later.',
-//     retryAfter: '15 minutes'
-//   },
-//   standardHeaders: true,
-//   legacyHeaders: false,
-// });
-
-// // Very strict rate limiting for admin endpoints
-// const adminLimiter = rateLimit({
-//   windowMs: 15 * 60 * 1000, // 15 minutes
-//   max: 50, // Limit each IP to 50 admin requests per windowMs
-//   message: {
-//     error: 'Too many admin requests, please try again later.',
-//     retryAfter: '15 minutes'
-//   },
-//   standardHeaders: true,
-//   legacyHeaders: false,
-// });
-
-
-app.use(express.json({ limit: '10mb' })); // Limit payload size
-app.use(express.urlencoded({extended:true, limit: '10mb'}));
-app.use(express.static(path.join(__dirname, 'public')));
-app.use(methodoverride('_method'));
-
-// Security headers
+app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(express.json({ limit: '1mb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 });
 
+// Express 5 forwards rejected promises to the error handler at the bottom.
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const exactly = (text) => new RegExp(`^${escapeRegex(String(text))}$`, 'i');
+const isId = (value) => typeof value === 'string' && mongoose.isValidObjectId(value) && value.length === 24;
+const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 
-
-main()
-.then(() => {
-  const server = app.listen(port, () => {
-    console.log(`✅ Server is listening on port ${port}`);
-    console.log(`🌐 Server URL: http://localhost:${port}`);
-    console.log(`🎮 Game launch endpoints ready at /api/:gameId`);
-  });
-  
-  server.on('error', (error) => {
-    if (error.code === 'EADDRINUSE') {
-      console.error(`❌ Port ${port} is already in use. Please use a different port or stop the existing server.`);
-    } else {
-      console.error(`❌ Server error:`, error.message);
-    }
-    process.exit(1);
-  });
-})
-.catch(err => {
-  console.error('❌ Failed to start server:', err.message);
-  process.exit(1);
+app.get('/', (req, res) => res.send('Campus Sports Hub API'));
+app.get('/api/health', (req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  res.status(connected ? 200 : 503).json({ status: connected ? 'OK' : 'ERROR', database: { connected } });
 });
 
-async function main() {
+app.use('/api/auth', authRoutes);
+app.use('/api/quiz', quizRoutes);
+app.use('/api/chat', chatRoutes);
+
+// --- Gallery
+app.get('/api/gallery', async (req, res) => res.json(await Gallery.find().sort({ id: 1 })));
+app.post('/api/gallery/:id/:action', async (req, res) => {
+  const field = { like: 'likes', unlike: 'likes', view: 'views' }[req.params.action];
+  if (!field || !isId(req.params.id)) return res.status(400).json({ message: 'Invalid request' });
+  const step = req.params.action === 'unlike' ? -1 : 1;
+  const filter = { _id: req.params.id, ...(step < 0 && { likes: { $gt: 0 } }) };
+  const item = await Gallery.findOneAndUpdate(filter, { $inc: { [field]: step } }, { new: true });
+  if (!item) return res.status(404).json({ message: 'Photo not found' });
+  res.json({ likes: item.likes || 0, views: item.views || 0 });
+});
+
+// --- Reviews
+app.get('/api/review', async (req, res) => res.json(await Review.find().sort({ createdAt: -1 })));
+app.post('/api/review', authenticateToken, async (req, res) => {
+  const review = typeof req.body?.review === 'string' ? req.body.review.trim() : '';
+  if (review.length < 10 || review.length > 1000) {
+    return res.status(400).json({ message: 'Reviews must be between 10 and 1000 characters' });
+  }
+  const position = [req.user.year, req.user.department].filter(Boolean).join(', ') || 'Student';
+  res.status(201).json(await Review.create({ name: req.user.name, position, review }));
+});
+
+// --- Matches
+const resultFilter = ({ sport, time }) => {
+  const filter = {};
+  if (sport && sport !== 'All Sports') filter.category = exactly(sport);
+  const now = new Date();
+  if (time === 'This Month') filter.date = { $gte: new Date(now.getFullYear(), now.getMonth(), 1), $lte: now };
+  if (time === 'This Season') filter.date = { $gte: new Date(now.getFullYear(), now.getMonth() - 3, 1), $lte: now };
+  return filter;
+};
+app.get('/api/result', async (req, res) => res.json(await Match.find(resultFilter(req.query)).sort({ date: -1 })));
+app.get('/api/matches', async (req, res) => res.json(await Match.find().sort({ date: -1 })));
+app.get('/api/recent_matches', async (req, res) => res.json(await Match.find().sort({ date: -1 }).limit(6)));
+app.get('/api/upcoming_matches', async (req, res) =>
+  res.json(await UpcomingMatch.find({ date: { $gte: startOfToday() } }).sort({ date: 1 })));
+app.get('/api/recent_matches/:name', async (req, res) =>
+  res.json(await Match.find({ category: exactly(req.params.name) }).sort({ date: -1 }).limit(10)));
+app.get('/api/upcoming_matches/:name', async (req, res) =>
+  res.json(await UpcomingMatch.find({ category: exactly(req.params.name), date: { $gte: startOfToday() } }).sort({ date: 1 }).limit(10)));
+app.get('/api/events', async (req, res) => {
+  const [played, upcoming] = await Promise.all([Match.find().lean(), UpcomingMatch.find().lean()]);
+  res.json([...played, ...upcoming].sort((a, b) => a.date - b.date));
+});
+app.get('/api/prediction_match', async (req, res) => res.json(await PredictionMatch.find().sort({ date: 1 })));
+
+// --- Clubs
+app.get('/api/clubs', async (req, res) => {
+  const { type } = req.query;
+  res.json(await Club.find(type && type !== 'All' ? { type: String(type) } : {}).sort({ name: 1 }));
+});
+app.get('/api/clubs/my-club', authenticateToken, async (req, res) =>
+  res.json(req.user.club ? await Club.find({ _id: req.user.club }) : []));
+app.post('/api/clubs/leave', authenticateToken, async (req, res) => {
+  if (req.user.role === 'club_leader') return res.status(400).json({ message: 'Club leaders cannot leave their club' });
+  const before = await User.findOneAndUpdate({ _id: req.user._id, club: { $ne: null } }, { club: null });
+  if (!before) return res.status(400).json({ message: 'You are not in a club' });
+  await Club.updateOne({ _id: before.club, players: { $gt: 0 } }, { $inc: { players: -1 } });
+  res.json({ message: 'You have left the club', club: null });
+});
+app.post('/api/clubs/:id/join', authenticateToken, async (req, res) => {
+  const club = isId(req.params.id) && await Club.findById(req.params.id);
+  if (!club) return res.status(404).json({ message: 'Club not found' });
+  const joined = await User.findOneAndUpdate({ _id: req.user._id, club: null }, { club: club._id });
+  if (!joined) return res.status(409).json({ message: 'You are already in a club. Leave it first to join another.' });
+  await Club.updateOne({ _id: club._id }, { $inc: { players: 1 } });
+  res.json({ message: `Welcome to ${club.name}!`, club: club._id });
+});
+app.get('/api/club-details/:id', async (req, res) => {
+  const { id } = req.params;
+  const club = (isId(id) && await Club.findById(id).lean()) || await Club.findOne({ name: exactly(id) }).lean();
+  if (!club) return res.status(404).json({ message: 'Club not found' });
+  const sport = club.name.replace(/\s*club$/i, '');
+  const [players, members, recent, upcoming] = await Promise.all([
+    ClubPlayer.find({ club: exactly(club.name) }).lean(),
+    User.find({ club: club._id }).select('name year department role').lean(),
+    Match.find({ category: exactly(sport) }).sort({ date: -1 }).limit(6).lean(),
+    UpcomingMatch.find({ category: exactly(sport), date: { $gte: startOfToday() } }).sort({ date: 1 }).limit(6).lean()
+  ]);
+  res.json({ ...club, roster: players, members, recent, upcoming });
+});
+
+// --- News, facts, stats
+app.get('/api/news', async (req, res) => res.json(await News.find().sort({ date: -1 })));
+app.get('/api/funfacts', async (req, res) => res.json(await Facts.find()));
+app.get('/api/stats', async (req, res) => res.json(await Stats.find()));
+
+// --- Live matches
+const statusOrder = { live: 0, upcoming: 1, finished: 2 };
+const listLive = async (req, res) => {
+  const matches = await LiveMatch.find();
+  res.json(matches.sort((a, b) => (statusOrder[a.status] ?? 3) - (statusOrder[b.status] ?? 3)));
+};
+app.get('/api/live_matches', listLive);
+app.get('/api/game/live-matches', listLive);
+app.get(['/api/live_matches/:id', '/api/match/:id'], async (req, res) => {
+  const match = isId(req.params.id) && await LiveMatch.findById(req.params.id);
+  if (!match) return res.status(404).json({ message: 'Match not found' });
+  res.json(match);
+});
+
+// --- Predictions and leaderboard. The player is always the signed-in account.
+app.get('/api/leader', async (req, res) => {
+  const leaders = await PredictionUser.find()
+    .select('name total_point accuracy wins streak badges')
+    .sort({ total_point: -1, accuracy: -1 }).limit(50);
+  res.json(leaders);
+});
+app.get('/api/me/predictions', authenticateToken, async (req, res) => {
+  const profile = await getPredictionUser(req.user);
+  const predictions = await LiveMatchPrediction.find({ userId: profile._id }).populate('matchId').sort({ createdAt: -1 });
+  res.json({ profile, predictions });
+});
+app.post('/api/me/predictions', authenticateToken, async (req, res) => {
+  const { matchId, team1Score, team2Score } = req.body || {};
+  const validScore = (score) => Number.isInteger(score) && score >= 0 && score <= 200;
+  if (!isId(matchId) || !validScore(team1Score) || !validScore(team2Score)) {
+    return res.status(400).json({ message: 'Scores must be whole numbers from 0 to 200' });
+  }
+  const match = await LiveMatch.findById(matchId);
+  if (!match) return res.status(404).json({ message: 'Match not found' });
+  if (match.status === 'finished') return res.status(400).json({ message: 'This match has finished' });
+  const profile = await getPredictionUser(req.user);
   try {
-    console.log('🔄 Connecting to MongoDB...');
-    await mongoose.connect(process.env.MONGO_URI, {
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
+    const prediction = await LiveMatchPrediction.create({
+      userId: profile._id, matchId, predictedTeam1Score: team1Score, predictedTeam2Score: team2Score
     });
-    console.log('✅ Connected to MongoDB successfully');
-    
-    // Handle connection events
-    mongoose.connection.on('error', (err) => {
-      console.error('❌ MongoDB connection error:', err);
-    });
-    
-    mongoose.connection.on('disconnected', () => {
-      console.log('⚠️ MongoDB disconnected');
-    });
-    
-    mongoose.connection.on('reconnected', () => {
-      console.log('✅ MongoDB reconnected');
-    });
-    
+    res.status(201).json(prediction);
   } catch (error) {
-    console.error('❌ Failed to connect to MongoDB:', error.message);
+    if (error.code === 11000) return res.status(409).json({ message: 'You have already predicted this match' });
     throw error;
   }
-}
+});
+app.post('/api/predictions/evaluate-match', authenticateToken, evaluateMatchPredictions);
 
+// --- Turf
+app.get('/api/turfs', async (req, res) => res.json(await Turf.find().sort({ id: 1 })));
 
-
-app.use("/api/auth", authRoutes);
-app.use("/api/admin", adminRoutes);
-app.use("/api/quiz", quizRoutes);
-
-// // Debug endpoint to check if admin routes are loaded
-// app.get("/api/debug/admin-routes", (req, res) => {
-//   res.json({
-//     message: "Admin routes are loaded",
-//     availableRoutes: [
-//       "GET /api/admin/matches",
-//       "POST /api/admin/matches",
-//       "PUT /api/admin/matches/:id",
-//       "DELETE /api/admin/matches/:id",
-//       "GET /api/admin/dashboard",
-//       "POST /api/admin/VITE_SERVER_URL"
-//     ],
-//     timestamp: new Date().toISOString()
-//   });
-// });
-
-
-
-
-app.get("/", async (req, res) => {
-    res.send("Hello");
-})
-
-// Health check endpoint
-app.get("/api/health", async (req, res) => {
-  try {
-    // Test database connection
-    const dbState = mongoose.connection.readyState;
-    const dbStates = {
-      0: 'disconnected',
-      1: 'connected',
-      2: 'connecting',
-      3: 'disconnecting'
-    };
-    
-    res.json({
-      status: 'OK',
-      timestamp: new Date().toISOString(),
-      database: {
-        state: dbStates[dbState],
-        connected: dbState === 1
-      },
-      server: {
-        port: process.env.PORT || 5000,
-        nodeEnv: process.env.NODE_ENV || 'development'
-      }
-    });
-  } catch (error) {
-    res.status(500).json({
-      status: 'ERROR',
-      error: error.message,
-      timestamp: new Date().toISOString()
-    });
-  }
-})
-
-app.get("/api/gallery", async (req, res) => {
-    try
-    {
-        const data=await Gallery.find({});
-        res.json(data);
-    }
-    catch(err)
-    {
-        console.log(err);
-        res.status(500).json({ message: "Error" });
-    }
+const turfFields = (body = {}) => Object.fromEntries(
+  ['name', 'location', 'price', 'imageUrl', 'availability'].filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
+app.post('/api/admin/turfs', authenticateToken, requireAdmin, async (req, res) => {
+  const latest = await Turf.findOne().sort({ id: -1 });
+  const turf = await Turf.create({
+    price: 500, availability: true,
+    ...turfFields(req.body),
+    imageUrl: req.body?.imageUrl || 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=800&q=75',
+    id: (latest?.id || 0) + 1
+  });
+  res.status(201).json(turf);
+});
+app.put('/api/admin/turfs/:id', authenticateToken, requireAdmin, async (req, res) => {
+  const turf = await Turf.findOneAndUpdate({ id: Number(req.params.id) || 0 }, turfFields(req.body), { new: true, runValidators: true });
+  if (!turf) return res.status(404).json({ message: 'Turf not found' });
+  res.json(turf);
+});
+app.delete('/api/admin/turfs/:id', authenticateToken, requireAdmin, async (req, res) => {
+  const turf = await Turf.findOneAndDelete({ id: Number(req.params.id) || 0 });
+  if (!turf) return res.status(404).json({ message: 'Turf not found' });
+  res.json({ message: 'Turf deleted successfully', turf });
 });
 
-app.put("/api/gallery/update", async (req, res) => {
-    const { id, likes, views } = req.body;
-
-    const result = await Gallery.updateOne({ id }, { $set: { likes, views } });
-
-    if(result.modifiedCount > 0) {
-        res.status(200).json({ message: "Success" });
-    }
-    else
-    {
-        res.status(500).json({ message: "Error" });
-    }
+app.post('/api/admin/live-matches/:matchId/update-scores', authenticateToken, requireAdmin, async (req, res) => {
+  const { team1_score, team2_score, status } = req.body || {};
+  const match = isId(req.params.matchId) &&
+    await LiveMatch.findByIdAndUpdate(req.params.matchId, { team1_score, team2_score, status }, { new: true, runValidators: true });
+  if (!match) return res.status(404).json({ message: 'Match not found' });
+  await settleMatch(match);
+  res.json({ message: 'Match scores updated successfully', match });
 });
 
-app.post("/api/register",async (req,res)=>{
-
-    try{
-        const {name,email,mobile,year,department}=req.body;
-    const existing_user=await User.findOne({$or :[{mobile},{email}]});
-    if(existing_user)
-    {
-        return res.status(400).json({message:"User already exists"});
-    }
-
-
-    const newUser = new User({
-      name,
-      email,
-      mobile,
-      year,
-      department
-    });
-
-    const savedUser = await newUser.save();
-    console.log("Registered user:", savedUser);
-    res.status(201).json({ message: "User registered successfully", user: savedUser });
-
-}
-    catch (err) {
-    console.error("Error registering user:", err);
-    res.status(500).json({ message: "Server error", error: err });
+// Without a Stripe key only bookings are unavailable; the rest of the API still starts.
+const stripe = process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null;
+const SLOTS = ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
+app.post('/api/booking', authenticateToken, async (req, res) => {
+  const { turfId, date, slot } = req.body || {};
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T23:59:59`) : null;
+  if (!isId(turfId) || !day || Number.isNaN(day.getTime()) || day < new Date() || !SLOTS.includes(slot)) {
+    return res.status(400).json({ message: 'Please choose a turf, a future date and a time' });
   }
+  const turf = await Turf.findById(turfId);
+  if (!turf) return res.status(404).json({ message: 'Turf not found' });
+  if (!turf.availability) return res.status(409).json({ message: 'This turf is not available' });
+  if (!stripe) return res.status(503).json({ message: 'Online payment is not set up yet' });
 
-});
-
-app.get("/api/review",(req,res)=>
-{
-    Review.find({})
-    .then((reviews) => res.json(reviews))
-    .catch((err) => 
-        {
-            console.log(err);
-            res.status(500).json({ message: "Server error", error: err });
-        });
-});
-
-app.get("/api/result",(req,res)=>{
-  const { sport, time } = req.query;
-
-  const filter = {};
-
-  if (sport !== "All Sports") {
-    // Use case-insensitive regex for category matching
-    filter.category = { $regex: new RegExp("^" + sport + "$", "i") };
-  }
-
-  const now = new Date();
-
-  if (time === "This Month") {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0); // 0 for last day of the previous month
-    filter.date = { $gte: start, $lte: end };
-  } else if (time === "This Season") {
-    const start = new Date(now.getFullYear(), now.getMonth() - 3, 1);
-    filter.date = { $gte: start, $lte: now };
-  }
-
-  Match.find(filter)
-    .then(matches => res.json(matches))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-});
-
-
-app.get("/api/upcoming_matches", (req, res) => {
-
-  New_match.find()
-    .then(matches => res.json(matches))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-  
-})
-
-app.get("/api/recent_matches", (req, res) => {
-  const sorted_data=Match.find().sort({date:-1}).limit(3);
-  sorted_data
-    .then(matches => res.json(matches))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-})
-
-app.get("/api/clubs", (req, res) => {
-  
-  const filter={};
-  if(req.query.type && req.query.type!=="All")
-    {
-      filter.type=req.query.type;
-    }
-
-  Club.find(filter)
-    .then(clubs => res.json(clubs))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-  })
-
-// Debug endpoint to verify club existence
-app.get("/api/debug/club/:id", async (req, res) => {
-  try {
-    const {id} = req.params;
-    console.log(`Debug endpoint - Checking club with ID: ${id}`);
-    
-    // Try different lookup methods
-    const results = {
-      byId: null,
-      byName: null,
-      allClubs: []
-    };
-    
-    // Get all clubs for reference
-    const allClubs = await Club.find().lean();
-    results.allClubs = allClubs.map(club => ({
-      id: club._id,
-      name: club.name
-    }));
-    
-    // Try direct ID lookup
-    try {
-      const clubById = await Club.findById(id).lean();
-      if (clubById) {
-        results.byId = {
-          found: true,
-          id: clubById._id,
-          name: clubById.name
-        };
-      }
-    } catch (e) {
-      results.byId = { error: e.message };
-    }
-    
-    // Try name lookup
-    try {
-      const clubByName = await Club.findOne({ name: id }).lean();
-      if (clubByName) {
-        results.byName = {
-          found: true,
-          id: clubByName._id,
-          name: clubByName.name
-        };
-      }
-    } catch (e) {
-      results.byName = { error: e.message };
-    }
-    
-    res.json({
-      requestedId: id,
-      results
-    });
-  } catch (err) {
-    console.error("Error in debug endpoint:", err);
-    res.status(500).json({ message: "Server error", error: err.message });
-  }
-})
-
-  app.get("/api/events", async (req, res) => {
-  try {
-    const pastMatches = await Match.find({});
-    const upcomingMatches = await New_match.find({});
-
-    const allMatches = [...upcomingMatches, ...pastMatches].sort((a, b) => new Date(a.date) - new Date(b.date));
-
-    res.json(allMatches);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error", error: err });
-  }
-});
-
-app.get("/api/news", async (req, res) => {
-  try {
-    const news = await News.find({}).sort({ date: -1 });
-    res.json(news);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error", error: err });
-  }
-})
-
-
-app.get("/api/funfacts", async (req, res) => {
-  try {
-    const facts = await Facts.find({})
-    res.json(facts);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error", error: err });
-  }
-})
-
-app.get("/api/stats", async (req, res) => {
-  try {
-    const stats = await Stats.find({})
-    res.json(stats);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error", error: err });
-  }
-})
-
-app.get("/api/live_matches", (req, res) => {
-  // Return all matches but prioritize live ones
-  Live_Match.find({})
-    .sort({ 
-      // Sort by status (live first), then by most recent updates
-      status: 1, // This will put 'finished' before 'live' and 'upcoming', so we need custom logic
-      updatedAt: -1 
-    })
-    .then(matches => {
-      // Custom sort to prioritize live matches
-      const sortedMatches = matches.sort((a, b) => {
-        const statusPriority = { 'live': 3, 'upcoming': 2, 'finished': 1 };
-        if (statusPriority[a.status] !== statusPriority[b.status]) {
-          return statusPriority[b.status] - statusPriority[a.status];
-        }
-        // If same status, sort by update time (most recent first)
-        return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
-      });
-      
-      res.json(sortedMatches);
-    })
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-})
-
-app.get("/api/live_matches/:id", (req, res) => {
-  Live_Match.findById(req.params.id)
-    .then(match => res.json(match))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-})
-
-app.get("/api/match/:id", async (req, res) => {
-  try {
-    const matchId = req.params.id;
-
-    // First try live matches
-    let match = await Live_Match.findById(matchId).populate('events stats');
-
-    if (!match) {
-      return res.status(404).json({ message: "Match not found" });
-    }
-
-    // Return the match with populated stats and events
-    res.json({
-      team1: match.team1,
-      team2: match.team2,
-      team1_score: match.team1_score,
-      team2_score: match.team2_score,
-      status: match.status,
-      time: match.time,
-      events: match.events,
-      stats: match.stats
-    });
-  } catch (err) {
-    console.error("Error fetching match:", err);
-    res.status(500).json({ message: "Server error", error: err });
-  }
-});
-
-app.get("/api/prediction_match", (req, res) => {
-  Prediction_Match.find()
-    .then(matches => res.json(matches))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-})
-
-app.get("/api/user", async (req, res) => {
-  const { email } = req.query;
-
-  if (!email) {
-    return res.status(400).json({ message: "Email is required" });
-  }
-
-  try {
-    // First try to find existing prediction user
-    let predictionUser = await Prediction_user.findOne({ email });
-    
-    if (!predictionUser) {
-      console.log(`No prediction user found for email: ${email}, checking main User collection...`);
-      
-      // Check if user exists in main User collection
-      const mainUser = await User.findOne({ email });
-      
-      if (!mainUser) {
-        return res.status(404).json({ message: "User not found in system" });
-      }
-      
-      console.log(`Found main user, creating prediction user for: ${email}`);
-      
-      // Get the highest existing ID to generate next ID
-      const highestUser = await Prediction_user.findOne().sort({ id: -1 }).limit(1);
-      const nextId = highestUser ? highestUser.id + 1 : 1001;
-      
-      // Create new prediction user based on main user data
-      predictionUser = new Prediction_user({
-        id: nextId,
-        name: mainUser.name,
-        email: mainUser.email,
-        total_point: 0,
-        prediction: "0",
-        accuracy: 0,
-        wins: 0,
-        streak: 0,
-        badges: []
-      });
-      
-      await predictionUser.save();
-      console.log(`Created new prediction user with ID: ${nextId}`);
-    }
-    
-    res.json(predictionUser);
-  } catch (err) {
-    console.error("Error in /api/user endpoint:", err);
-    res.status(500).json({ message: "Server error", error: err.message });
-  }
-});
-
-app.get("/api/leader", (req, res) => {
-  Prediction_user.find()
-    .then(leader => res.json(leader))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-})
-
-app.get("/api/leaderboard", (req, res) => {
-  Player_user.find()
-    .then(leaderboard => res.json(leaderboard))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    })
-})
-
-// Simplified endpoint to get club by exact ID
-app.get("/api/club-details/:id", async (req, res) => {
-  try {
-    const {id} = req.params;
-    console.log(`Received request for club details with ID: ${id}`);
-    
-    let club = null;
-    
-    // First try to find by name (most common case)
-    try {
-      club = await Club.findOne({ name: { $regex: new RegExp(`^${id}$`, 'i') } }).lean();
-      if (club) {
-        console.log(`Found club by name:`, club.name);
-      }
-    } catch (nameError) {
-      console.log('Name search failed:', nameError.message);
-    }
-    
-    // If not found by name, try by MongoDB ObjectId (only if id looks like an ObjectId)
-    if (!club && id.match(/^[0-9a-fA-F]{24}$/)) {
-      try {
-        club = await Club.findById(id).lean();
-        if (club) {
-          console.log(`Found club by ID:`, club.name);
-        }
-      } catch (idError) {
-        console.log('ID search failed:', idError.message);
-      }
-    }
-    
-    if (!club) {
-      console.log(`Club not found with identifier: ${id}`);
-      return res.status(404).json({ message: "Club not found" });
-    }
-    
-    // Return the club with additional fields
-    return res.json({
-      ...club,
-      active_players: club.players || 0,
-      upcoming_matches: club.matches || 0,
-      win_rate: 75 // Default value
-    });
-  } catch (err) {
-    console.error("Error fetching club details:", err);
-    res.status(500).json({ message: "Server error", error: err.message });
-  }
-});
-
-// New endpoint to get club by exact name
-app.get("/api/club-by-name/:name", async (req, res) => {
-  try {
-    const {name} = req.params;
-    console.log(`Received request for club details with name: ${name}`);
-    
-    // Get club directly from the Club collection by name
-    const club = await Club.findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') } }).lean();
-    
-    if (!club) {
-      console.log(`Club not found with name: ${name}`);
-      return res.status(404).json({ message: "Club not found" });
-    }
-    
-    // Return the club with additional fields
-    console.log(`Found club by name:`, club);
-    return res.json({
-      ...club,
-      active_players: club.players || 0,
-      upcoming_matches: club.matches || 0,
-      win_rate: 75 // Default value
-    });
-  } catch (err) {
-    console.error("Error fetching club by name:", err);
-    res.status(500).json({ message: "Server error", error: err.message });
-  }
-});
-
-app.get("/api/club_players/:name", async (req, res) => {
-  const { name } = req.params;
-  if (!name) return res.status(400).json({ message: "Club name required" });
-
-  try {
-    const players = await Club_player.find({ club: { $regex: new RegExp(`^${name}$`, 'i') } });
-    res.json(players);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error", error: err });
-  }
-});
-
-app.get("/api/matches", (req, res) => {
-  Match.find({})
-    .then(matches => res.json(matches))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-});
-
-app.get("/api/recent_matches/:name", async (req, res) => {
-  try {
-    const { name } = req.params;
-    const matches = await Match.find({category:name}).sort({ date: -1 }).limit(10);
-    res.json(matches);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error", error: err });
-  }
-});
-
-app.get("/api/upcoming_matches/:name", async (req, res) => {
-  try {
-    const { name } = req.params;
-    const matches = await New_match.find({category:name}).sort({ date: 1 }).limit(10);
-    res.json(matches);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error", error: err });
-  }
-});
-
-// Import the LiveMatchPrediction model
-const LiveMatchPrediction = require('./models/live_match_prediction');
-
-// Get all live matches for the game page
-app.get("/api/game/live-matches", (req, res) => {
-  Live_Match.find()
-    .then(matches => res.json(matches))
-    .catch(err => {
-      console.error(err);
-      res.status(500).json({ message: "Server error", error: err });
-    });
-});
-
-// Submit a prediction for a live match
-app.post("/api/user/live-match-prediction", async (req, res) => {
-  try {
-    console.log('Live match prediction request received:', {
-      body: req.body,
-      headers: req.headers,
-      timestamp: new Date().toISOString()
-    });
-    
-    const { userId, matchId, team1Score, team2Score } = req.body;
-    
-    // Validate required fields
-    if (!userId || !matchId || team1Score === undefined || team2Score === undefined) {
-      console.log('Missing required fields:', { userId: !!userId, matchId: !!matchId, team1Score, team2Score });
-      return res.status(400).json({ 
-        message: "Missing required fields",
-        details: {
-          userId: !userId ? 'Missing' : 'Present',
-          matchId: !matchId ? 'Missing' : 'Present',
-          team1Score: team1Score === undefined ? 'Missing' : 'Present',
-          team2Score: team2Score === undefined ? 'Missing' : 'Present'
-        }
-      });
-    }
-    
-    // Validate score values
-    if (typeof team1Score !== 'number' || typeof team2Score !== 'number' || team1Score < 0 || team2Score < 0) {
-      console.log('Invalid score values:', { team1Score, team2Score, team1Type: typeof team1Score, team2Type: typeof team2Score });
-      return res.status(400).json({ 
-        message: "Invalid score values. Scores must be non-negative numbers",
-        received: { team1Score, team2Score }
-      });
-    }
-    
-    console.log('Checking if user exists:', userId);
-    // Check if user exists - try both _id and custom id field
-    let user;
-    try {
-      // First try with MongoDB _id
-      user = await Prediction_user.findById(userId);
-    } catch (error) {
-      console.log('Failed to find user by _id, error:', error.message);
-    }
-    
-    // If not found by _id, try by custom id field
-    if (!user) {
-      try {
-        user = await Prediction_user.findOne({ id: userId });
-        console.log('Tried finding user by custom id field:', userId);
-      } catch (error) {
-        console.log('Failed to find user by custom id, error:', error.message);
-      }
-    }
-    
-    if (!user) {
-      console.log('User not found with either _id or custom id:', userId);
-      return res.status(404).json({ message: "User not found" });
-    }
-    console.log('User found:', { _id: user._id, customId: user.id, name: user.name || user.username });
-    
-    console.log('Checking if match exists:', matchId);
-    // Check if match exists
-    const match = await Live_Match.findById(matchId);
-    if (!match) {
-      console.log('Match not found:', matchId);
-      return res.status(404).json({ message: "Match not found" });
-    }
-    console.log('Match found:', { id: match._id, status: match.status, teams: `${match.team1} vs ${match.team2}` });
-    
-    // Check if match is still open for predictions (not finished)
-    if (match.status === "finished") {
-      console.log('Match already finished:', { matchId, status: match.status });
-      return res.status(400).json({ message: "Match is already finished, predictions closed" });
-    }
-    
-    // Check if user has already made a prediction for this match
-    console.log('Checking for existing prediction:', { userId: user._id, matchId });
-    const existingPrediction = await LiveMatchPrediction.findOne({ userId: user._id, matchId });
-    
-    if (existingPrediction) {
-      console.log('User has already made a prediction for this match:', existingPrediction._id);
-      return res.status(400).json({ 
-        message: "You have already made a prediction for this match. Each user can predict only once per match.",
-        existingPrediction: {
-          predictedTeam1Score: existingPrediction.predictedTeam1Score,
-          predictedTeam2Score: existingPrediction.predictedTeam2Score,
-          createdAt: existingPrediction.createdAt
-        }
-      });
-    }
-    
-    console.log('Creating new prediction:', { userId: user._id, matchId, team1Score, team2Score });
-    // Create new prediction - always use the MongoDB _id for the relationship
-    const prediction = new LiveMatchPrediction({
-      userId: user._id,
-      matchId,
-      predictedTeam1Score: team1Score,
-      predictedTeam2Score: team2Score,
-      isProcessed: false
-    });
-    
-    await prediction.save();
-    
-    console.log('Prediction saved successfully:', prediction);
-    
-    res.status(201).json({
-      message: "Prediction submitted successfully",
-      prediction
-    });
-  } catch (error) {
-    console.error("Error submitting prediction:", {
-      error: error.message,
-      stack: error.stack,
-      body: req.body,
-      timestamp: new Date().toISOString()
-    });
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Get user's predictions for live matches
-app.get("/api/user/:userId/live-match-predictions", async (req, res) => {
-  try {
-    const { userId } = req.params;
-    
-    const predictions = await LiveMatchPrediction.find({ userId })
-      .populate('matchId')
-      .sort({ createdAt: -1 });
-    
-    res.json(predictions);
-  } catch (error) {
-    console.error("Error fetching predictions:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// API endpoint to fetch turf data
-app.get("/api/turfs", async (req, res) => {
-  try {
-    const turfs = await Turf.find();
-    res.json(turfs);
-  } catch (error) {
-    console.error("Error fetching turfs:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Admin endpoint to create a new turf
-app.post("/api/admin/turfs", async (req, res) => {
-  try {
-    const { name, location, price, imageUrl } = req.body;
-    
-    // Get the highest existing ID and increment it
-    const lastTurf = await Turf.findOne().sort({ id: -1 });
-    const newId = lastTurf ? lastTurf.id + 1 : 1;
-    
-    const newTurf = new Turf({
-      id: newId,
-      name,
-      location,
-      price: price || 500,
-      imageUrl: imageUrl || 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?ixlib=rb-4.0.3&auto=format&fit=crop&w=400&q=75',
-      availability: true
-    });
-    
-    const savedTurf = await newTurf.save();
-    res.status(201).json(savedTurf);
-  } catch (error) {
-    console.error("Error creating turf:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Admin endpoint to update turf
-app.put("/api/admin/turfs/:id", async (req, res) => {
-  try {
-    const { id } = req.params;
-    const updates = req.body;
-    
-    const updatedTurf = await Turf.findOneAndUpdate(
-      { id: parseInt(id) },
-      updates,
-      { new: true }
-    );
-    
-    if (!updatedTurf) {
-      return res.status(404).json({ message: "Turf not found" });
-    }
-    
-    res.json(updatedTurf);
-  } catch (error) {
-    console.error("Error updating turf:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Admin endpoint to delete turf
-app.delete("/api/admin/turfs/:id", async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const deletedTurf = await Turf.findOneAndDelete({ id: parseInt(id) });
-    
-    if (!deletedTurf) {
-      return res.status(404).json({ message: "Turf not found" });
-    }
-    
-    res.json({ message: "Turf deleted successfully", turf: deletedTurf });
-  } catch (error) {
-    console.error("Error deleting turf:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Admin endpoint to update match scores and calculate points
-app.post("/api/admin/live-matches/:matchId/update-scores", async (req, res) => {
-  try {
-    const { matchId } = req.params;
-    const { team1_score, team2_score, status } = req.body;
-    
-    // Update the match scores
-    const updatedMatch = await Live_Match.findByIdAndUpdate(
-      matchId,
-      { team1_score, team2_score, status },
-      { new: true }
-    );
-    
-    if (!updatedMatch) {
-      return res.status(404).json({ message: "Match not found" });
-    }
-    
-    
-    res.json({
-      message: "Match scores updated successfully",
-      match: updatedMatch
-    });
-  } catch (error) {
-    console.error("Error updating scores:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-
-app.post("/api/booking", async (req, res) => {
-  const { price, name, location } = req.body;
-
-  if (!price || !name || !location) {
-    return res.status(400).json({ message: "Price, name, and location are required" });
-  }
-
+  const origin = req.get('origin');
+  const siteUrl = allowedOrigins.includes(origin) ? origin : trimSlash((process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0]);
   try {
     const session = await stripe.checkout.sessions.create({
-      payment_method_types: ['card'],
-      line_items: [
-        {
-          price_data: {
-            currency: "inr",
-            product_data: { 
-              name: `Turf Booking - ${name}`,
-              description: `Location: ${location}`
-            },
-            unit_amount: price * 100, // price in paise
-          },
-          quantity: 1,
-        },
-      ],
-      mode: "payment",
-      success_url: "http://localhost:5173/payment/PaymentSuccess", // ✅ make sure this exists in frontend
-      cancel_url: "http://localhost:5173/payment/PaymentFailed",   // ✅ make sure this exists in frontend
+      mode: 'payment',
+      customer_email: req.user.email,
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: 'inr',
+          unit_amount: Math.round(turf.price * 100), // paise; always from the database
+          product_data: { name: `Turf booking: ${turf.name}`, description: `${turf.location}, ${date} at ${slot}` }
+        }
+      }],
+      metadata: { turfId, date, slot, userId: String(req.user._id) },
+      success_url: `${siteUrl}/payment/PaymentSuccess`,
+      cancel_url: `${siteUrl}/payment/PaymentFailed`
     });
-
-    res.status(200).json({ id: session.id, url: session.url });
-  } catch (err) {
-    console.error("Stripe checkout error:", err);
-    res.status(500).json({ message: "Stripe checkout failed", error: err.message });
-  }
-});
-
-
-
-// Live match score simulation
-let scoreSimulationInterval = null;
-
-// Function to simulate live match score updates
-const simulateLiveMatchScores = async () => {
-  try {
-    // Find all live matches
-    const liveMatches = await Live_Match.find({ status: 'live' });
-    
-    if (liveMatches.length > 0) {
-      console.log(`🎮 Simulating scores for ${liveMatches.length} live matches...`);
-    }
-    
-    for (const match of liveMatches) {
-      let team1_score = match.team1_score || 0;
-      let team2_score = match.team2_score || 0;
-      let hasScoreChanged = false;
-      
-      // Higher chance for score updates (60% chance per interval)
-      if (Math.random() > 0.4) {
-        // Random chance for each team to score (15% chance per team per interval)
-        if (Math.random() > 0.85) {
-          team1_score += 1;
-          hasScoreChanged = true;
-          console.log(`⚽ ${match.team1} SCORED! New score: ${team1_score}-${team2_score}`);
-        }
-        
-        if (Math.random() > 0.85) {
-          team2_score += 1;
-          hasScoreChanged = true;
-          console.log(`⚽ ${match.team2} SCORED! New score: ${team1_score}-${team2_score}`);
-        }
-        
-        // Update match time (simulate match progress)
-        let currentTime = parseInt(match.time?.replace("'", "")) || 0;
-        if (currentTime < 90) {
-          currentTime += Math.floor(Math.random() * 2) + 1; // Increment by 1-2 minutes
-        }
-        
-        // Don't auto-finish matches - let admin control this
-        let status = match.status;
-        
-        // Update the match in database
-        const updatedMatch = await Live_Match.findByIdAndUpdate(
-          match._id,
-          { 
-            team1_score, 
-            team2_score, 
-            time: `${currentTime}'`,
-            status,
-            updatedAt: new Date() // Add timestamp for real-time detection
-          },
-          { new: true }
-        );
-        
-        if (hasScoreChanged) {
-          console.log(`📊 Updated match: ${updatedMatch.team1} ${updatedMatch.team1_score} - ${updatedMatch.team2_score} ${updatedMatch.team2} (${updatedMatch.time})`);
-        }
-        
-        // Add random events (25% chance)
-        if (Math.random() > 0.75) {
-          const events = match.events || [];
-          const eventTypes = ['goal', 'yellow-card', 'substitution', 'foul', 'corner', 'offside'];
-          const players = [
-            'Alex Johnson', 'Mike Smith', 'Sarah Wilson', 'Tom Brown', 'Lisa Davis',
-            'Chris Lee', 'Emma Taylor', 'Jake Miller', 'Anna Garcia', 'Ryan Clark'
-          ];
-          
-          const randomEvent = {
-            time: `${currentTime}'`,
-            type: eventTypes[Math.floor(Math.random() * eventTypes.length)],
-            team: Math.random() > 0.5 ? match.team1 : match.team2,
-            player: players[Math.floor(Math.random() * players.length)],
-            description: hasScoreChanged ? 'Goal scored!' : 'Match event occurred'
-          };
-          
-          events.push(randomEvent);
-          
-          // Keep only last 10 events to avoid too much data
-          const recentEvents = events.slice(-10);
-          
-          // Update events in database
-          await Live_Match.findByIdAndUpdate(
-            match._id,
-            { events: recentEvents, updatedAt: new Date() },
-            { new: true }
-          );
-          
-          console.log(`📝 Added event: ${randomEvent.type} by ${randomEvent.player} (${randomEvent.team})`);
-        }
-      }
-    }
+    res.json({ id: session.id, url: session.url });
   } catch (error) {
-    console.error('❌ Error in live match simulation:', error);
+    console.error('Stripe checkout error:', error.message);
+    res.status(502).json({ message: 'Could not start the payment. Please try again.' });
   }
-};
-
-// Start live match simulation when server starts
-const startLiveMatchSimulation = () => {
-  if (scoreSimulationInterval) {
-    clearInterval(scoreSimulationInterval);
-  }
-  
-  console.log('🎮 Starting live match score simulation...');
-  console.log('⚡ Score updates will occur every 3 seconds for live matches');
-  // Run simulation every 3 seconds for real-time updates
-  scoreSimulationInterval = setInterval(simulateLiveMatchScores, 3000);
-};
-
-// Stop live match simulation
-const stopLiveMatchSimulation = () => {
-  if (scoreSimulationInterval) {
-    clearInterval(scoreSimulationInterval);
-    scoreSimulationInterval = null;
-    console.log('⏹️ Live match score simulation stopped.');
-  }
-};
-
-// Start simulation when server is ready
-startLiveMatchSimulation();
-
-// Gracefully stop simulation on server shutdown
-process.on('SIGINT', () => {
-  console.log('\n🛑 Server shutting down...');
-  stopLiveMatchSimulation();
-  process.exit(0);
 });
 
-process.on('SIGTERM', () => {
-  console.log('\n🛑 Server terminating...');
-  stopLiveMatchSimulation();
-  process.exit(0);
+app.use('/api/admin', adminRoutes);
+
+app.use('/api', (req, res) => res.status(404).json({ message: 'Not found' }));
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.name === 'ValidationError' || error.name === 'CastError') return res.status(400).json({ message: error.message });
+  if (error.status >= 400 && error.status < 500) return res.status(error.status).json({ message: 'Invalid request' });
+  console.error(error);
+  res.status(500).json({ message: 'Something went wrong. Please try again.' });
 });
 
-const { exec } = require('child_process');
-// const path = require('path');
-// Import the game routes module
-// const gameRoutes = require('./routes/gameRoutes');
-
-// Use the game routes for the /api endpoint
-// app.use('/api', gameRoutes);
+const start = async () => {
+  for (const name of ['MONGO_URI', 'JWT_SECRET']) {
+    if (!process.env[name]) throw new Error(`${name} is not set. See server/.env.example`);
+  }
+  await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+  app.listen(port, () => console.log(`API listening on port ${port}`));
+  startSimulation();
+};
+start().catch((error) => {
+  console.error('Failed to start:', error.message);
+  process.exit(1);
+});

@@ -1,3 +1,4 @@
+import { getApiUrl } from '../src/config/api';
 import React from 'react';
 import './css/register.css';
  
@@ -49,7 +50,7 @@ export default function Register() {
 
     else
     {
-      fetch('/api/register', {
+      fetch(getApiUrl('/api/register'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

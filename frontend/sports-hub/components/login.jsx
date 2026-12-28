@@ -1,180 +1,34 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
-import toast, { Toaster } from 'react-hot-toast';
-import { useAuth } from '../src/AuthContext';
-import { getApiUrl, API_ENDPOINTS } from '../src/config/api';
-import './css/login.css';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { post } from '../src/config/api';
+import { AuthShell, Field } from './ui';
 
 export default function Login() {
-  const [loading, setLoading] = useState(false);
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState('');
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [forgot, setForgot] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { state } = useLocation();
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors }
-  } = useForm();
-
-  const onLoginSubmit = async (data) => {
-    setLoading(true);
+  const submit = async (event) => {
+    event.preventDefault(); setBusy(true); setError('');
+    const email = form.email.trim().toLowerCase();
     try {
-      const res = await fetch(getApiUrl(API_ENDPOINTS.LOGIN), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      });
-      const result = await res.json();
-      
-      if (!res.ok) {
-        toast.error(result.message || 'Login failed');
-      } else {
-        toast.success('OTP sent to your email! Please verify to complete login.');
-        navigate(`/verify-otp?type=login&email=${data.email}`);
-      }
-    } catch (err) {
-      toast.error('Network error. Try again.');
-    } finally {
-      setLoading(false);
-    }
+      await post(forgot ? '/api/auth/forgot-password' : '/api/auth/login', forgot ? { email } : { email, password: form.password });
+      navigate(`/verify-otp?${new URLSearchParams({ type: forgot ? 'reset' : 'login', email })}`, { state });
+    } catch (e) { setError(e.message); setBusy(false); }
   };
-
-  const handleForgotPassword = async () => {
-    if (!forgotEmail) {
-      toast.error('Please enter your email');
-      return;
-    }
-    
-    setLoading(true);
-    try {
-      const res = await fetch(getApiUrl('/api/auth/forgot-password'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: forgotEmail })
-      });
-      const result = await res.json();
-      
-      if (!res.ok) {
-        toast.error(result.message);
-      } else {
-        toast.success('Reset token sent to your email!');
-        navigate(`/verify-otp?type=reset&email=${forgotEmail}`);
-      }
-    } catch (err) {
-      toast.error('Network error. Try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const resetForgotPassword = () => {
-    setShowForgotPassword(false);
-    setForgotEmail('');
-  };
-
-  if (showForgotPassword) {
-    return (
-      <div className="login-container">
-        <div className="login-card">
-          <div className="login-icon">🔐</div>
-          <h2>Reset Password</h2>
-          
-          <div className="forgot-password-form">
-            <p>Enter your email to receive a reset token</p>
-            <div className="form-group">
-              <label htmlFor="forgotEmail">Email</label>
-              <input
-                type="email"
-                id="forgotEmail"
-                value={forgotEmail}
-                onChange={e => setForgotEmail(e.target.value)}
-                placeholder="Enter your email"
-                required
-              />
-            </div>
-            <button 
-              onClick={handleForgotPassword} 
-              className="login-btn" 
-              disabled={loading}
-            >
-              {loading ? 'Sending...' : 'Send Reset Token'}
-            </button>
-          </div>
-
-          <div className="login-link">
-            <button onClick={resetForgotPassword} className="back-btn">
-              Back to Login
-            </button>
-          </div>
-        </div>
-        <Toaster position="top-right" />
-      </div>
-    );
-  }
-
   return (
-    <div className="login-container">
-      <div className="login-card">
-        <div className="login-icon">🔑</div>
-        <h2>Login to Campus Sports Hub</h2>
-        <form onSubmit={handleSubmit(onLoginSubmit)} className="login-form">
-          <div className="form-group">
-            <label htmlFor="email">Email</label>
-            <input
-              type="email"
-              id="email"
-              {...register('email', { 
-                required: 'Email is required',
-                pattern: {
-                  value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                  message: 'Invalid email address'
-                }
-              })}
-              placeholder="Enter your email"
-            />
-            {errors.email && <span className="error-text">{errors.email.message}</span>}
-          </div>
-          
-          <div className="form-group">
-            <label htmlFor="password">Password</label>
-            <input
-              type="password"
-              id="password"
-              {...register('password', { 
-                required: 'Password is required',
-                minLength: {
-                  value: 6,
-                  message: 'Password must be at least 6 characters'
-                }
-              })}
-              placeholder="Enter your password"
-            />
-            {errors.password && <span className="error-text">{errors.password.message}</span>}
-          </div>
-          
-          <button type="submit" className="login-btn" disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
-          </button>
-        </form>
-        
-        <div className="login-links">
-          <div className="login-link">
-            Don't have an account? <Link to="/register">Register here</Link>
-          </div>
-          <div className="login-link">
-            <button 
-              onClick={() => setShowForgotPassword(true)} 
-              className="forgot-password-btn"
-            >
-              Forgot Password?
-            </button>
-          </div>
-        </div>
-      </div>
-      <Toaster position="top-right" />
-    </div>
+    <AuthShell sport="football"><form className="stack" onSubmit={submit}>
+      <h1>{forgot ? 'Reset password' : 'Sign in'}</h1>
+      <p className="muted">{forgot ? 'We’ll email you a 6-digit code.' : 'We’ll email you a 6-digit code to finish signing in.'}</p>
+      <Field label="Email"><input type="email" required autoComplete="email" value={form.email} onChange={set('email')} /></Field>
+      {!forgot && <Field label="Password"><input type="password" required autoComplete="current-password" value={form.password} onChange={set('password')} /></Field>}
+      {error && <p className="note error" role="alert">{error}</p>}
+      <button className="btn" disabled={busy}>{busy ? 'Please wait…' : forgot ? 'Send code' : 'Continue'}</button>
+      <div className="row between"><button type="button" className="link" onClick={() => { setForgot(!forgot); setError(''); }}>{forgot ? 'Back to sign in' : 'Forgot password?'}</button><Link className="link" to="/register" state={state}>Create an account</Link></div>
+    </form></AuthShell>
   );
-} 
+}

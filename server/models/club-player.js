@@ -10,7 +10,8 @@ const club_playerSchema=new mongoose.Schema({
     {
         type:String,
         required:true,
-        enum: ["first year", "second year", "third year", "final year"]
+        lowercase: true,
+        enum: ["first year", "second year", "third year", "fourth year", "final year"]
     },
     position:
     {

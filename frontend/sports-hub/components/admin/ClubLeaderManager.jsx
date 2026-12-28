@@ -1,3 +1,4 @@
+import { getApiUrl } from '../../src/config/api';
 import React, { useEffect, useState } from 'react';
 
 const API = '/api/admin';
@@ -14,7 +15,7 @@ export default function ClubLeaderManager({ token }) {
   // Fetch all club leaders
   const fetchLeaders = async () => {
     setLoading(true);
-    const res = await fetch(`${API}/club-leader/list`, {
+    const res = await fetch(getApiUrl(`${API}/club-leader/list`), {
       headers: { Authorization: `Bearer ${token}` }
     });
     const data = await res.json();
@@ -25,7 +26,7 @@ export default function ClubLeaderManager({ token }) {
   // Fetch all users (for assignment)
   const fetchUsers = async () => {
     setLoading(true);
-    const res = await fetch('/api/auth/users', {
+    const res = await fetch(getApiUrl(`${API}/users`), {
       headers: { Authorization: `Bearer ${token}` }
     });
     const data = await res.json();
@@ -36,7 +37,7 @@ export default function ClubLeaderManager({ token }) {
   // Fetch all clubs
   const fetchClubs = async () => {
     setLoading(true);
-    const res = await fetch('/api/clubs');
+    const res = await fetch(getApiUrl('/api/clubs'));
     const data = await res.json();
     setClubs(data || []);
     setLoading(false);
@@ -54,7 +55,7 @@ export default function ClubLeaderManager({ token }) {
     e.preventDefault();
     setLoading(true);
     setMessage('');
-    const res = await fetch(`${API}/club-leader/assign`, {
+    const res = await fetch(getApiUrl(`${API}/club-leader/assign`), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -78,7 +79,7 @@ export default function ClubLeaderManager({ token }) {
   const handleRemove = async (clubId) => {
     setLoading(true);
     setMessage('');
-    const res = await fetch(`${API}/club-leader/remove`, {
+    const res = await fetch(getApiUrl(`${API}/club-leader/remove`), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
